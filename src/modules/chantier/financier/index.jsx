@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Pencil, Trash2, Printer, X, AlertTriangle } from 'lucide-react'
+import { Plus, Pencil, Trash2, Printer, X, AlertTriangle, FileSpreadsheet } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -13,6 +13,10 @@ import { referenceFtm } from '../ftm/ligneFinanciereLogique'
 import { ModaleConfirmation } from '../../../shared/components/ModaleConfirmation'
 import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { formatEuros } from '../../../shared/montants'
+import { libelleTva } from './situationsLogique'
+import { OngletSituations } from './OngletSituations'
+import { OngletFinChantier } from './OngletFinChantier'
+import { exporterSuiviFinancierExcel } from './exportFinancierExcel'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -136,6 +140,9 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
   const [isNegative, setIsNegative] = useState((editingLigne?.montant_ht ?? 0) < 0)
   const [statut, setStatut] = useState(editingLigne?.statut ?? 'en_attente')
   const [reference, setReference] = useState(editingLigne?.reference ?? '')
+  const [dateDevis, setDateDevis] = useState(editingLigne?.date_devis ?? '')
+  const [numeroAvenant, setNumeroAvenant] = useState(editingLigne?.numero_avenant ?? '')
+  const [commentaire, setCommentaire] = useState(editingLigne?.commentaire ?? '')
   const [saving, setSaving] = useState(false)
 
   const computedMontant = () => {
@@ -148,7 +155,13 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
   const handleSubmit = async () => {
     if (!canSave) return
     setSaving(true)
-    await onSave({ lot_id: lotId, categorie, intitule: intitule.trim(), montant_ht: computedMontant(), statut, reference: reference || null })
+    await onSave({
+      lot_id: lotId, categorie, intitule: intitule.trim(), montant_ht: computedMontant(), statut,
+      reference: reference.trim() || null,
+      date_devis: dateDevis || null,
+      numero_avenant: String(numeroAvenant).trim() || null,
+      commentaire: commentaire.trim() || null,
+    })
     setSaving(false)
   }
 
@@ -266,14 +279,41 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
               </select>
             </div>
             <div>
-              <label style={LABEL}>Référence</label>
+              <label style={LABEL}>Avenant n°</label>
               <input
-                value={reference}
-                onChange={e => setReference(e.target.value)}
-                placeholder="N° avenant, devis…"
+                value={numeroAvenant}
+                onChange={e => setNumeroAvenant(e.target.value)}
+                placeholder="Ex : 1"
                 style={INPUT}
               />
             </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: 10 }}>
+            <div>
+              <label style={LABEL}>Devis (référence)</label>
+              <input
+                value={reference}
+                onChange={e => setReference(e.target.value)}
+                placeholder="N° du devis"
+                style={INPUT}
+              />
+            </div>
+            <div>
+              <label style={LABEL}>Date du devis</label>
+              <input type="date" value={dateDevis ?? ''} onChange={e => setDateDevis(e.target.value)} style={INPUT} />
+            </div>
+          </div>
+
+          <div>
+            <label style={LABEL}>Commentaire</label>
+            <textarea
+              value={commentaire}
+              onChange={e => setCommentaire(e.target.value)}
+              rows={2}
+              placeholder="Ex : en attente de validation du maître d'ouvrage"
+              style={{ ...INPUT, height: 'auto', padding: '8px 12px', resize: 'none' }}
+            />
           </div>
         </div>
 
@@ -366,7 +406,7 @@ function TableHeader({ tva }) {
       <div style={{ flex: C.ht,  textAlign: 'right', ...TH }}>Total HT</div>
       <div style={{ flex: C.pct, textAlign: 'right', ...TH }}>%</div>
       <div
-        title={`TVA ${formatTvaPct(tva)} — modifiable dans les paramètres de l'affaire`}
+        title={`TVA ${formatTvaPct(tva)} par défaut (paramètres de l'affaire) ; un lot peut avoir son propre taux, réglé dans Entreprises & Lots`}
         style={{ flex: C.ttc, textAlign: 'right', ...TH, cursor: 'help' }}
       >
         Total TTC
@@ -438,12 +478,20 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm }) {
             {ligne.ftm_numero != null && `FTM-${String(ligne.ftm_numero).padStart(3, '0')}`}
           </button>
         )}
-        <span style={{ fontSize: 12, color: '#1F1B17', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span title={ligne.commentaire ?? undefined} style={{ fontSize: 12, color: '#1F1B17', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {ligne.intitule}
         </span>
         <span style={{ fontSize: 10, fontWeight: 500, backgroundColor: st.bg, color: st.color, borderRadius: 3, padding: '1px 7px', whiteSpace: 'nowrap', flexShrink: 0 }}>
           {st.label}
         </span>
+        {(ligne.numero_avenant || ligne.date_devis) && (
+          <span style={{ fontSize: 10, color: '#9C9591', whiteSpace: 'nowrap', flexShrink: 0 }}>
+            {[
+              ligne.numero_avenant ? `Av. n°${ligne.numero_avenant}` : null,
+              ligne.date_devis ? `devis du ${new Date(`${ligne.date_devis}T00:00:00`).toLocaleDateString('fr-FR')}` : null,
+            ].filter(Boolean).join(' · ')}
+          </span>
+        )}
       </div>
       <div style={{ flex: C.ent }} />
       <div style={{ flex: C.ale, textAlign: 'right', fontSize: 12 }}>{montantInCol('aleas')}</div>
@@ -528,7 +576,10 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, affaireId
         <Cel flex={C.mo}  right muted>—</Cel>
         <Cel flex={C.ht}  right bold>{euro(lot.marche_base_ht)}</Cel>
         <Cel flex={C.pct} right muted>base</Cel>
-        <Cel flex={C.ttc} right muted>{euro(lot.marche_base_ttc)}</Cel>
+        <Cel flex={C.ttc} right muted>
+          {euro(lot.marche_base_ttc)}
+          {lot.taux_tva_propre != null && <span style={{ display: 'block', fontSize: 10 }}>TVA {libelleTva(lot.taux_tva)}</span>}
+        </Cel>
         <div style={{ flex: C.act, display: 'flex', justifyContent: 'flex-end' }}>
           {onAdd && <button
             onClick={() => onAdd(lot.id)}
@@ -539,6 +590,24 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, affaireId
           </button>}
         </div>
       </Row>
+
+      {/* Sous-traitants déclarés (Entreprises & Lots) */}
+      {lot.sous_traitants?.length > 0 && (
+        <div style={{ padding: '4px 14px 6px 32px', fontSize: 11, color: '#5E5854', backgroundColor: '#FAFDF7' }}>
+          {lot.sous_traitants.map(st => (
+            <div key={st.id}>
+              <span style={{ color: '#9C9591' }}>Sous-traitant : </span>
+              <span style={{ fontWeight: 500 }}>{st.nom}</span>
+              {[
+                st.montant_ht != null ? `${euro(st.montant_ht) ?? '0 €'} sous-traités` : null,
+                st.facture_cumule_ht != null ? `${euro(st.facture_cumule_ht) ?? '0 €'} facturés` : null,
+                st.prestations,
+                st.paiement_direct ? 'paiement direct' : null,
+              ].filter(Boolean).map(t => ` · ${t}`).join('')}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Lignes supplémentaires */}
       {lot.lignes.map(ligne => (
@@ -614,7 +683,10 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const { affaireId } = useParams()
   const navigate = useNavigate()
   const { affaire, loading: affaireLoading } = useAffaire(affaireId)
-  const { tableau, loading: tableauLoading, addLigne, updateLigne, deleteLigne, refetch: refetchFinancier } = useSuiviFinancier(affaireId, affaire)
+  const {
+    tableau, suivi, situationsDisponibles, loading: tableauLoading, addLigne, updateLigne, deleteLigne, refetch: refetchFinancier,
+    ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche,
+  } = useSuiviFinancier(affaireId, affaire)
   const { lots, totaux } = tableau
   const { ftms, createFtm, updateFtm, deleteFtm } = useFtm(affaireId)
   const loading = affaireLoading || tableauLoading
@@ -635,6 +707,13 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const [ftmASupprimer, setFtmASupprimer] = useState(null)
   const [erreurSuppression, setErreurSuppression] = useState(null)
   const lotsReels = lots.filter(l => !l.sansLot)
+  // Onglet ouvert, gardé dans l'adresse (un rechargement y ramène)
+  const onglet = ['situations', 'fin'].includes(params.get('onglet')) ? params.get('onglet') : 'marches'
+  const changerOnglet = (id) => setParams(p => {
+    const q = new URLSearchParams(p)
+    if (id === 'marches') q.delete('onglet'); else q.set('onglet', id)
+    return q
+  }, { replace: true })
 
   const tva = affaire?.taux_tva ?? 1.20
   const seuilPct = affaire?.seuil_aleas_pct ?? 5
@@ -667,6 +746,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   }
 
   const handlePrint = () => window.print()
+  const exporterExcel = () => exporterSuiviFinancierExcel({ affaire, tableau, suivi })
 
   const handleSaveAffaire = async (data) => {
     await supabase.from('affaires').update(data).eq('id', affaireId)
@@ -745,7 +825,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           padding: '8px 20px', display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
         }}>
           <span style={{ fontSize: 11, color: '#9C9591' }}>Paramètres de l'affaire :</span>
-          <span style={{ fontSize: 11, color: '#9C9591' }}>TVA applicable :</span>
+          <span style={{ fontSize: 11, color: '#9C9591' }}>TVA par défaut :</span>
           <span style={{ fontSize: 11, fontWeight: 500, color: '#1F1B17' }}>{formatTvaPct(tva)}</span>
           <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.2)', margin: '0 4px' }}>·</span>
           <span style={{ fontSize: 11, color: '#9C9591' }}>Seuil aléas contractuels :</span>
@@ -774,13 +854,27 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           </div>
         )}
 
+        {/* Onglets */}
+        <div className="no-print" style={{ display: 'flex', padding: '0 20px', backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.08)', flexShrink: 0 }}>
+          {[['marches', 'Marchés et travaux supplémentaires'], ['situations', 'Situations'], ['fin', 'Fin de chantier']].map(([id, libelle]) => (
+            <button key={id} type="button" onClick={() => changerOnglet(id)}
+              style={{
+                padding: '10px 14px', fontSize: 13, border: 'none', background: 'none', cursor: 'pointer',
+                borderBottom: `2px solid ${onglet === id ? 'var(--affaire-accent, #2A8A4E)' : 'transparent'}`,
+                fontWeight: onglet === id ? 600 : 400, color: onglet === id ? '#1F1B17' : '#9C9591',
+              }}>
+              {libelle}
+            </button>
+          ))}
+        </div>
+
         {/* Barre d'actions + filtres */}
         <div className="no-print" style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '10px 20px', backgroundColor: '#FAF7F2', flexShrink: 0, gap: 12,
         }}>
           {/* Filtres */}
-          <div style={{ display: 'flex', gap: 4 }}>
+          <div style={{ display: 'flex', gap: 4, visibility: onglet === 'marches' ? 'visible' : 'hidden' }}>
             {FILTERS.map(f => (
               <button
                 key={f.id}
@@ -810,9 +904,22 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
                 color: '#5E5854', fontSize: 12, cursor: 'pointer',
               }}
             >
-              <Printer size={13} /> Exporter
+              <Printer size={13} /> Imprimer
             </button>
-            {!lectureSeule && <>
+            <button
+              onClick={exporterExcel}
+              disabled={lotsReels.length === 0}
+              title="Tableau au format de l'agence, à envoyer au maître d'ouvrage"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 5,
+                padding: '6px 12px', borderRadius: 2,
+                border: '0.5px solid rgba(0,0,0,0.12)', backgroundColor: 'white',
+                color: '#5E5854', fontSize: 12, cursor: 'pointer', opacity: lotsReels.length === 0 ? 0.5 : 1,
+              }}
+            >
+              <FileSpreadsheet size={13} /> Export Excel
+            </button>
+            {!lectureSeule && onglet === 'marches' && <>
             <button
               onClick={() => handleAdd(null)}
               style={{
@@ -842,7 +949,28 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           </div>
         </div>
 
+        {onglet !== 'marches' && !situationsDisponibles && (
+          <p style={{ padding: 24, fontSize: 13, color: '#5E5854' }}>
+            Cet onglet demande la migration 086 dans Supabase (situations de travaux, sous-traitants, DGD).
+          </p>
+        )}
+        {onglet === 'situations' && situationsDisponibles && (
+          <OngletSituations
+            suivi={suivi}
+            tvaAffaire={tva}
+            lectureSeule={lectureSeule}
+            ajouterSituation={ajouterSituation}
+            modifierSituation={modifierSituation}
+            supprimerSituation={supprimerSituation}
+            ecrireCase={ecrireCase}
+          />
+        )}
+        {onglet === 'fin' && situationsDisponibles && (
+          <OngletFinChantier suivi={suivi} lectureSeule={lectureSeule} modifierMarche={modifierMarche} />
+        )}
+
         {/* Table */}
+        {onglet === 'marches' && <>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', margin: '0 0 0 0' }}>
           <TableHeader tva={tva} />
           <div style={{ flex: 1, overflowY: 'auto', padding: '12px 6px' }}>
@@ -871,6 +999,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
 
         {/* Totaux sticky */}
         {lots.length > 0 && <TotalsRow totaux={totaux} />}
+        </>}
       </div>
 
       {modalOpen && (

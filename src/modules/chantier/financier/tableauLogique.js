@@ -3,8 +3,12 @@
 // À partir des lots, des lignes et des fiches de travaux modificatifs : le
 // tableau affiché et ses totaux. Rien n'y disparaît — une ligne sans lot se
 // range en fin de tableau plutôt que de peser sur le total sans se montrer.
+// Chaque lot a son taux de TVA (migration 086), à défaut celui de l'affaire :
+// le TTC général est la somme des TTC des lots.
 
-export function buildTableau(lotsData, lignesData, ftmsData, tva) {
+import { tauxDuLot } from './situationsLogique'
+
+export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsData = []) {
   // Le lien fiche ↔ ligne se lit des deux côtés : par `ligne_financiere_id`
   // sur la fiche, et par `ftm_id` sur la ligne. L'un des deux peut manquer sur
   // d'anciennes données ; le numéro de fiche doit s'afficher quand même.
@@ -23,7 +27,8 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva) {
 
   const lots = lotsData.map(lot => {
     const le = lot.lot_entreprises?.[0] ?? null
-    const marche_base_ht = le?.montant_marche_ht ?? 0
+    const marche_base_ht = Number(le?.montant_marche_ht ?? 0)
+    const taux = tauxDuLot(le, tva)
 
     const allLignes = lignesData
       .filter(l => l.lot_id === lot.id)
@@ -33,7 +38,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva) {
     const activeLignes = allLignes.filter(l => l.statut !== 'refuse')
 
     const sum = (cat) =>
-      activeLignes.filter(l => l.categorie === cat).reduce((s, l) => s + (l.montant_ht ?? 0), 0)
+      activeLignes.filter(l => l.categorie === cat).reduce((s, l) => s + Number(l.montant_ht ?? 0), 0)
 
     const total_aleas_ht       = sum('aleas')
     const total_adaptation_ht  = sum('adaptation_moe')
@@ -49,15 +54,26 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva) {
       nom: lot.nom,
       ordre: lot.ordre,
       entreprise: le?.entreprises ?? null,
+      lot_entreprise_id: le?.id ?? null,
+      taux_tva: taux,
+      taux_tva_propre: le?.taux_tva != null ? Number(le.taux_tva) : null,
+      garantie: le?.garantie ?? 'retenue',
+      retenue_pct: le?.retenue_pct != null ? Number(le.retenue_pct) : 5,
+      dgd_montant_ht: le?.dgd_montant_ht != null ? Number(le.dgd_montant_ht) : null,
+      dgd_recu_le: le?.dgd_recu_le ?? null,
+      dgd_transmis_le: le?.dgd_transmis_le ?? null,
+      sous_traitants: (sousTraitantsData ?? [])
+        .filter(st => st.lot_id === lot.id)
+        .sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0)),
       marche_base_ht,
-      marche_base_ttc: marche_base_ht * tva,
+      marche_base_ttc: marche_base_ht * taux,
       lignes: allLignes,
       total_aleas_ht,
       total_adaptation_ht,
       total_mo_ht,
       total_supplements_ht,
       total_lot_ht,
-      total_lot_ttc: total_lot_ht * tva,
+      total_lot_ttc: total_lot_ht * taux,
       delta_pct,
     }
   })
@@ -70,7 +86,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva) {
     .map(l => ({ ...l, ...ficheDe(l) }))
     .sort((a, b) => a.ordre - b.ordre)
   const actives = lignesSansLot.filter(l => l.statut !== 'refuse')
-  const sommeSansLot = (cat) => actives.filter(l => l.categorie === cat).reduce((s, l) => s + (l.montant_ht ?? 0), 0)
+  const sommeSansLot = (cat) => actives.filter(l => l.categorie === cat).reduce((s, l) => s + Number(l.montant_ht ?? 0), 0)
 
   if (lignesSansLot.length > 0) {
     const total_aleas_ht = sommeSansLot('aleas')
@@ -79,7 +95,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva) {
     const total_supplements_ht = total_aleas_ht + total_adaptation_ht + total_mo_ht
     lots.push({
       id: 'sans-lot', numero: null, nom: 'Sans lot attribué', ordre: 9999,
-      sansLot: true, entreprise: null,
+      sansLot: true, entreprise: null, taux_tva: tva, sous_traitants: [],
       marche_base_ht: 0, marche_base_ttc: 0,
       lignes: lignesSansLot,
       total_aleas_ht, total_adaptation_ht, total_mo_ht, total_supplements_ht,
@@ -104,7 +120,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva) {
     total_mo_ht,
     total_supplements_ht,
     total_general_ht,
-    total_general_ttc: total_general_ht * tva,
+    total_general_ttc: sum('total_lot_ttc'),
     delta_pct: marches_base_ht > 0 ? (total_supplements_ht / marches_base_ht) * 100 : 0,
     alea_budget_pct: marches_base_ht > 0 ? (total_aleas_ht / marches_base_ht) * 100 : 0,
   }

@@ -3,6 +3,15 @@ import { supabase } from '../../core/supabase/client'
 import { erreurPortable, sansPortable } from '../telephones'
 import { ecrireAvecReplis } from '../repliColonnes'
 
+// Colonnes du marché ajoutées par la migration 086 (TVA du lot, garantie)
+const COLONNES_MARCHE_086 = ['taux_tva', 'garantie', 'retenue_pct']
+const erreurMarche086 = (error) => !!error && COLONNES_MARCHE_086.some(c => String(error.message ?? '').includes(c))
+const sansMarche086 = (ligne) => {
+  const copie = { ...ligne }
+  for (const c of COLONNES_MARCHE_086) delete copie[c]
+  return copie
+}
+
 function flattenLot(lot) {
   const le = lot.lot_entreprises?.[0] ?? null
   const e = le?.entreprises ?? null
@@ -20,6 +29,11 @@ function flattenLot(lot) {
     montant_marche_ttc: le?.montant_marche_ttc ?? null,
     date_notification: le?.date_notification ?? null,
     observations: le?.observations ?? null,
+    // Migration 086 : null = taux de l'affaire
+    taux_tva: le?.taux_tva != null ? Number(le.taux_tva) : null,
+    garantie: le?.garantie ?? 'retenue',
+    retenue_pct: le?.retenue_pct != null ? Number(le.retenue_pct) : 5,
+    marche_086: le ? 'garantie' in le : null,
     entreprise_id: e?.id ?? null,
     raison_sociale: e?.raison_sociale ?? null,
     adresse: e?.adresse ?? null,
@@ -52,11 +66,7 @@ export function useLotsEntreprises(affaireId) {
       .select(`
         *,
         lot_entreprises(
-          id,
-          montant_marche_ht,
-          montant_marche_ttc,
-          date_notification,
-          observations,
+          *,
           entreprises(*),
           interlocuteurs(*)
         )
@@ -94,29 +104,20 @@ export function useLotsEntreprises(affaireId) {
     return { error: err }
   }
 
-  const assignerEntreprise = async (lotId, { entreprise_id, interlocuteur_id, montant_marche_ht, montant_marche_ttc, date_notification, observations }) => {
+  // TVA du lot et garantie (086) ne partent que s'ils sont fournis : une
+  // écriture qui ne les touche pas (interlocuteur) ne les remet pas à zéro
+  const assignerEntreprise = async (lotId, { entreprise_id, interlocuteur_id, montant_marche_ht, montant_marche_ttc, date_notification, observations, taux_tva, garantie, retenue_pct }) => {
     const lot = lots.find(l => l.id === lotId)
-    if (lot?.lot_entreprise_id) {
-      const { error: err } = await supabase
-        .from('lot_entreprises')
-        .update({ entreprise_id, interlocuteur_id, montant_marche_ht, montant_marche_ttc, date_notification, observations })
-        .eq('id', lot.lot_entreprise_id)
-      if (!err) await fetch()
-      return { error: err }
-    } else {
-      const { error: err } = await supabase.from('lot_entreprises').insert({
-        lot_id: lotId,
-        affaire_id: affaireId,
-        entreprise_id,
-        interlocuteur_id,
-        montant_marche_ht,
-        montant_marche_ttc,
-        date_notification,
-        observations,
-      })
-      if (!err) await fetch()
-      return { error: err }
+    const champs = { entreprise_id, interlocuteur_id, montant_marche_ht, montant_marche_ttc, date_notification, observations }
+    for (const [cle, valeur] of Object.entries({ taux_tva, garantie, retenue_pct })) {
+      if (valeur !== undefined) champs[cle] = valeur
     }
+    const replis = [[erreurMarche086, sansMarche086]]
+    const { error: err } = lot?.lot_entreprise_id
+      ? await ecrireAvecReplis((c) => supabase.from('lot_entreprises').update(c).eq('id', lot.lot_entreprise_id), champs, replis)
+      : await ecrireAvecReplis((c) => supabase.from('lot_entreprises').insert(c), { lot_id: lotId, affaire_id: affaireId, ...champs }, replis)
+    if (!err) await fetch()
+    return { error: err }
   }
 
   const retirerEntreprise = async (lotId) => {

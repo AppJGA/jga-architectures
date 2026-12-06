@@ -6,6 +6,7 @@ import { usePlans } from '../comptes-rendus/usePlans'
 import { dateDuJour } from '../comptes-rendus/crLogique'
 import { useOpr } from './useOpr'
 import { VisiteOpr } from './VisiteOpr'
+import { FinChantierOpr } from './FinChantierOpr'
 import {
   TYPES_VISITE, STATUTS_RESERVE, tableauParLot, passeFiltreReserve, infosStatutReserve, reserveEnRetard,
   lotsAvecEntreprise, libelleLot, libelleZone,
@@ -159,7 +160,7 @@ export default function OprModule({ lectureSeule = false }) {
   const [creation, setCreation] = useState(null)
   const [erreur, setErreur] = useState(null)
   const visiteId = params.get('visite')
-  const onglet = params.get('onglet') === 'suivi' ? 'suivi' : 'visites'
+  const onglet = ['suivi', 'fin'].includes(params.get('onglet')) ? params.get('onglet') : 'visites'
   const aller = (changements) => setParams(prev => {
     const s = new URLSearchParams(prev)
     for (const [k, v] of Object.entries(changements)) { if (v) s.set(k, v); else s.delete(k) }
@@ -213,15 +214,24 @@ export default function OprModule({ lectureSeule = false }) {
       )}
 
       <div style={{ display: 'flex', borderBottom: '0.5px solid rgba(0,0,0,0.1)', marginBottom: 14 }}>
-        {[['visites', 'Visites'], ['suivi', 'Suivi des réserves']].map(([id, libelle]) => (
-          <button key={id} type="button" onClick={() => aller({ onglet: id === 'suivi' ? 'suivi' : null })}
+        {[['visites', 'Visites'], ['suivi', 'Suivi des réserves'], ['fin', 'Réception, réserves, DOE']].map(([id, libelle]) => (
+          <button key={id} type="button" onClick={() => aller({ onglet: id === 'visites' ? null : id })}
             style={{ padding: '10px 16px', fontSize: 14, border: 'none', background: 'none', cursor: 'pointer', borderBottom: `2px solid ${onglet === id ? '#E8602C' : 'transparent'}`, fontWeight: onglet === id ? 600 : 400, color: onglet === id ? '#1F1B17' : '#9C9591' }}>
             {libelle}
           </button>
         ))}
       </div>
 
-      {onglet === 'suivi' ? (
+      {onglet === 'fin' ? (
+        <FinChantierOpr
+          opr={opr}
+          lectureSeule={lectureSeule}
+          lots={(lots.length ? lots : [...opr.lots].sort((a, b) => (a.numero ?? 0) - (b.numero ?? 0))).map(l => ({
+            ...l,
+            entreprise: opr.lotEntreprises.find(le => le.lot_id === l.id)?.entreprises?.raison_sociale ?? null,
+          }))}
+        />
+      ) : onglet === 'suivi' ? (
         <SuiviReserves opr={opr} onOuvrirVisite={(id) => aller({ visite: id, onglet: null })} />
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>

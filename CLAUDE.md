@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 1958 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux)
+npm test         # 1979 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -192,7 +192,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 85 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 86 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -1609,6 +1609,45 @@ Saisie **au centime** : tout champ de montant porte `step="0.01"` (un
 `step="100"` refusait 414 685 €) ; affichage par `formatEuros`, centimes
 montrés seulement quand il y en a.
 
+## Suivi financier du chantier (`src/modules/chantier/financier/`)
+
+Reprend le tableau Excel de suivi que l'agence tenait à la main (conception
+`docs/superpowers/specs/2026-12-06-suivi-financier-situations-design.md`,
+migration 086). Données par `useSuiviFinancier` (tableau + `suivi`). Trois
+onglets, dans l'adresse (`?onglet=situations|fin`) :
+
+- **Marchés et travaux supplémentaires** : l'écran d'origine
+  (`tableauLogique.js`). Une ligne porte aussi n° d'avenant, date du devis
+  et commentaire (086 ; écriture réessayée sans eux, `ecrireAvecReplis`).
+  Les sous-traitants du lot s'affichent sous son marché.
+- **Situations** (`OngletSituations.jsx`) : une colonne par situation
+  (`situations`, numéro unique par affaire, date facultative), **ajoutée
+  une à une** — jamais de colonnes vides d'avance (demande de l'agence).
+  Une case = `situations_lots` (montant HT, `sans_retenue` : le tableau
+  d'origine avait des situations sans retenue). Cumul, % facturé, reste,
+  retenue, et à côté l'avancement réel du lot lu dans le planning
+  (`avancementParLot`), en ambre au-delà de 10 points d'écart.
+- **Fin de chantier** (`OngletFinChantier.jsx`) : DGD par lot (montant,
+  reçu le, transmis le — colonnes de `lot_entreprises`), solde = DGD −
+  situations, retenue à libérer.
+
+Tous les calculs dans `situationsLogique.js` (testé,
+`tests/financier-situations.test.js`) : marché actualisé = base + lignes
+non refusées (même règle que le tableau) ; **retenue de garantie = % du TTC
+de chaque situation, au taux du lot**, et seulement si le lot est en
+`garantie = 'retenue'` (sinon caution bancaire ou aucune). **TVA par
+lot** (`lot_entreprises.taux_tva`, null = taux de l'affaire, `tauxDuLot`) :
+réglée avec le marché dans Entreprises & Lots, comme la garantie et son
+pourcentage ; le TTC général est la somme des TTC des lots. **Sous-
+traitants** (`sous_traitants`, plusieurs par lot, fiche du carnet ou nom
+libre, paiement direct) : carte du lot dans Entreprises & Lots
+(`SousTraitants.jsx`, `useSousTraitants`). **Export Excel**
+(`exportFinancierExcel.js`, testé) au format du tableau de l'agence :
+groupes Identité / Financier / Sous-traitant / Travaux supplémentaires /
+Situations / DGD, une ligne par travail supplémentaire, puis la ligne des
+TTC et celle de la retenue par situation. Sans la 086, les deux nouveaux
+onglets le disent et le reste marche comme avant.
+
 ## Fiches de travaux modificatifs (FTM)
 
 `src/modules/chantier/ftm/`, données par `useFtm`. **Plus d'onglet ni de
@@ -1660,6 +1699,17 @@ briques des comptes rendus : photos et plans passent par `PhotosContexte` et
 `PlacementPlan` avec `remarque_id` = `reserve_id`, le PDF par les blocs
 exportés de `rapportLogique.js` et `imagesDocument`, la diffusion par
 `DiffusionDocument`.
+
+**Onglet « Réception, réserves, DOE »** (`FinChantierOpr.jsx`, table
+`fin_chantier_lots` de la migration 086, une ligne par lot créée à la
+première saisie par `upsert` sur `lot_id`) : réception (date, avec / sans
+réserves, signature, envoi, retour, diffusion du PV), levée des réserves
+(mêmes étapes), DOE (remis le, nombre et support, diffusion au MOA). Les
+dates que les PV de l'OPR connaissent (date d'effet de la réception —
+décision du MOA avant propositions du MOE —, réserves, dernière visite de
+levée qui a son PV) s'affichent en gris sans être recopiées
+(`finChantierLogique.js`, testé) ; une saisie l'emporte, vider la case
+revient au PV.
 
 Procès-verbaux (migration 046, table `opr_pv`, un par visite, lot et type) :
 modèles dans `pvLogique.js` — PV des OPR, propositions du MOE et décision de

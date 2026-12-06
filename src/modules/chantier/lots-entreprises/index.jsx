@@ -13,6 +13,9 @@ import { useAffaire } from '../../../shared/hooks/useAffaires'
 import { LiensTelephone } from '../../../shared/components/LiensTelephone'
 import { erreurPortable, sansPortable } from '../../../shared/telephones'
 import { ecrireAvecReplis } from '../../../shared/repliColonnes'
+import { useSousTraitants } from '../../../shared/hooks/useSousTraitants'
+import { CarteSousTraitants } from './SousTraitants'
+import { GARANTIES, lireTauxSaisi, libelleTva, libelleGarantie } from '../financier/situationsLogique'
 
 const LOT_SUGGESTIONS = [
   'Gros œuvre', 'Charpente - Couverture', 'Étanchéité', 'Façades',
@@ -169,7 +172,13 @@ function EntrepriseAssignModal({ lot, entreprises, createEntreprise, tva = 1.2, 
     montant_marche_ttc: lot.montant_marche_ttc ?? '',
     date_notification: lot.date_notification ?? '',
     observations: lot.observations ?? '',
+    // TVA propre au lot, tapée en % ; vide = taux de l'affaire (migration 086)
+    taux: lot.taux_tva != null ? String(Math.round((lot.taux_tva - 1) * 10000) / 100).replace('.', ',') : '',
+    garantie: lot.garantie ?? 'retenue',
+    retenue_pct: lot.retenue_pct ?? 5,
   })
+  const tauxLu = lireTauxSaisi(marche.taux)
+  const tvaLot = tauxLu ?? tva
   // '' = aucun, NOUVELLE = créer la personne après l'attribution
   const [interlocuteurId, setInterlocuteurId] = useState(lot.interlocuteur_id ?? '')
   const [saving, setSaving] = useState(false)
@@ -193,6 +202,7 @@ function EntrepriseAssignModal({ lot, entreprises, createEntreprise, tva = 1.2, 
 
   const handleSubmit = async () => {
     if (!canSave) return
+    if (tauxLu === undefined) { setErreur('Taux de TVA illisible : tapez par exemple 10, 5,5 ou 20, ou laissez vide.'); return }
     setSaving(true)
     setErreur(null)
     let entreprise_id = selectedE?.id ?? null
@@ -206,10 +216,13 @@ function EntrepriseAssignModal({ lot, entreprises, createEntreprise, tva = 1.2, 
       entreprise_id,
       interlocuteur_id: tab === 'existing' && interlocuteurId && interlocuteurId !== NOUVELLE ? interlocuteurId : null,
       montant_marche_ht: marche.montant_marche_ht ? Number(marche.montant_marche_ht) : null,
-      // Le HT se saisit, le TTC suit au taux de TVA de l'affaire
-      montant_marche_ttc: marche.montant_marche_ht ? ttcDe(marche.montant_marche_ht, tva) : null,
+      // Le HT se saisit, le TTC suit au taux de TVA du lot (à défaut, de l'affaire)
+      montant_marche_ttc: marche.montant_marche_ht ? ttcDe(marche.montant_marche_ht, tvaLot) : null,
       date_notification: marche.date_notification || null,
       observations: marche.observations || null,
+      taux_tva: tauxLu,
+      garantie: marche.garantie,
+      retenue_pct: Number(String(marche.retenue_pct).replace(',', '.')) || 5,
     })
     if (erreurAttribution) {
       setErreur(erreurAttribution.message ?? 'Attribution impossible.')
@@ -351,9 +364,9 @@ function EntrepriseAssignModal({ lot, entreprises, createEntreprise, tva = 1.2, 
             <input type="number" step="0.01" value={marche.montant_marche_ht}
               onChange={e => setMarche(f => ({ ...f, montant_marche_ht: e.target.value }))}
               placeholder="0" style={INPUT} />
-            {marche.montant_marche_ht !== '' && ttcDe(marche.montant_marche_ht, tva) != null && (
+            {marche.montant_marche_ht !== '' && ttcDe(marche.montant_marche_ht, tvaLot) != null && (
               <p style={{ margin: '4px 0 0', fontSize: 11, color: '#9C9591' }}>
-                soit {formatEuro(ttcDe(marche.montant_marche_ht, tva))} TTC (TVA {Math.round((tva - 1) * 1000) / 10} %)
+                soit {formatEuro(ttcDe(marche.montant_marche_ht, tvaLot))} TTC (TVA {libelleTva(tvaLot)})
               </p>
             )}
           </div>
@@ -361,6 +374,26 @@ function EntrepriseAssignModal({ lot, entreprises, createEntreprise, tva = 1.2, 
             <label style={LABEL}>Date notification</label>
             <input type="date" value={marche.date_notification}
               onChange={e => setMarche(f => ({ ...f, date_notification: e.target.value }))} style={INPUT} />
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 10, marginBottom: 10 }}>
+          <div>
+            <label style={LABEL}>TVA du lot (%)</label>
+            <input inputMode="decimal" value={marche.taux}
+              onChange={e => setMarche(f => ({ ...f, taux: e.target.value }))}
+              placeholder={`${libelleTva(tva).replace(' %', '')} (affaire)`}
+              style={{ ...INPUT, borderColor: tauxLu === undefined ? '#B8412C' : undefined }} />
+          </div>
+          <div>
+            <label style={LABEL}>Garantie financière</label>
+            <select value={marche.garantie} onChange={e => setMarche(f => ({ ...f, garantie: e.target.value }))} style={INPUT}>
+              {GARANTIES.map(g => <option key={g.code} value={g.code}>{g.libelle}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={LABEL}>Retenue (%)</label>
+            <input inputMode="decimal" value={marche.retenue_pct} disabled={marche.garantie !== 'retenue'}
+              onChange={e => setMarche(f => ({ ...f, retenue_pct: e.target.value }))} style={INPUT} />
           </div>
         </div>
         <div>
@@ -613,7 +646,7 @@ function InfoRow({ label, value, href }) {
   )
 }
 
-function LotDetail({ lot, onEditLot, onAssign, onEditInterlocuteur }) {
+function LotDetail({ lot, tva = 1.2, onEditLot, onAssign, onEditInterlocuteur, children }) {
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 12, backgroundColor: '#FAF7F2' }}>
       {/* En-tête lot */}
@@ -701,6 +734,19 @@ function LotDetail({ lot, onEditLot, onAssign, onEditInterlocuteur }) {
                 <p style={{ fontSize: 10, color: 'var(--jga-beige)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>Date notification</p>
                 <p style={{ fontSize: 13, color: '#5E5854' }}>{fmtDate(lot.date_notification) ?? '—'}</p>
               </div>
+              {lot.marche_086 && <>
+                <div>
+                  <p style={{ fontSize: 10, color: 'var(--jga-beige)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>TVA</p>
+                  <p style={{ fontSize: 13, color: '#5E5854' }}>
+                    {libelleTva(lot.taux_tva ?? tva)}
+                    <span style={{ fontSize: 11, color: '#9C9591' }}>{lot.taux_tva != null ? ' (propre au lot)' : ' (taux de l’affaire)'}</span>
+                  </p>
+                </div>
+                <div style={{ gridColumn: 'span 2' }}>
+                  <p style={{ fontSize: 10, color: 'var(--jga-beige)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>Garantie financière</p>
+                  <p style={{ fontSize: 13, color: '#5E5854' }}>{libelleGarantie(lot.garantie, lot.retenue_pct)}</p>
+                </div>
+              </>}
             </div>
             {lot.observations && (
               <p style={{ fontSize: 12, color: '#5E5854', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
@@ -773,6 +819,8 @@ function LotDetail({ lot, onEditLot, onAssign, onEditInterlocuteur }) {
           </div>
         )}
       </div>
+
+      {children}
     </div>
   )
 }
@@ -784,6 +832,7 @@ export default function LotsEntreprisesModule({ lectureSeule = false }) {
   const { affaireId } = useParams()
   const { lots, loading, createLot, updateLot, deleteLot, assignerEntreprise, refetch } = useLotsEntreprises(affaireId)
   const { entreprises, createEntreprise, refetch: refetchEntreprises } = useEntreprises()
+  const sousTraitants = useSousTraitants(affaireId)
   // Taux de TVA de l'affaire : le TTC d'un marché se déduit de son HT
   const { affaire } = useAffaire(affaireId)
 
@@ -890,10 +939,22 @@ export default function LotsEntreprisesModule({ lectureSeule = false }) {
           ) : (
             <LotDetail
               lot={selectedLot}
+              tva={tvaAffaire(affaire)}
               onEditLot={lectureSeule ? undefined : () => handleEditLot(selectedLot)}
               onAssign={lectureSeule ? undefined : () => setAssignModalOpen(true)}
               onEditInterlocuteur={lectureSeule ? undefined : () => setInterlocuteurModalOpen(true)}
-            />
+            >
+              {sousTraitants.disponible && selectedLot.entreprise_id && (
+                <CarteSousTraitants
+                  lotId={selectedLot.id}
+                  sousTraitants={sousTraitants.liste}
+                  entreprises={entreprises}
+                  lectureSeule={lectureSeule}
+                  onEnregistrer={sousTraitants.enregistrer}
+                  onSupprimer={sousTraitants.supprimer}
+                />
+              )}
+            </LotDetail>
           )}
         </div>
       </div>

@@ -23,7 +23,7 @@ function verifier(resultat) {
   return resultat.data
 }
 
-const VIDE = { visites: [], reserves: [], constats: [], photos: [], pastilles: [], presences: [], archives: [], lots: [], lotEntreprises: [], zones: [], ftms: [], pvs: null }
+const VIDE = { visites: [], reserves: [], constats: [], photos: [], pastilles: [], presences: [], archives: [], lots: [], lotEntreprises: [], zones: [], ftms: [], pvs: null, finChantier: null }
 
 export function useOpr(affaireId) {
   const [donnees, setDonnees] = useState(VIDE)
@@ -55,7 +55,11 @@ export function useOpr(affaireId) {
     const pv = await supabase.from('opr_pv').select('*').eq('affaire_id', affaireId)
     if (pv.error && !photosIndisponibles(pv.error)) throw pv.error
     const pvs = pv.error ? null : pv.data ?? []
-    return { visites, reserves, constats, photos, pastilles, presences, archives, lots, lotEntreprises, zones, ftms, pvs }
+    // Fin de chantier : migration 086, même tolérance (finChantier = null)
+    const fin = await supabase.from('fin_chantier_lots').select('*').eq('affaire_id', affaireId)
+    if (fin.error && !photosIndisponibles(fin.error)) throw fin.error
+    const finChantier = fin.error ? null : fin.data ?? []
+    return { visites, reserves, constats, photos, pastilles, presences, archives, lots, lotEntreprises, zones, ftms, pvs, finChantier }
   }, [affaireId])
 
   const appliquer = useCallback(async (resultat) => {
@@ -289,8 +293,14 @@ export function useOpr(affaireId) {
     if (error) throw error
   }, [affaireId])
 
+  // ── Fin de chantier d'un lot (une ligne par lot, créée à la première saisie)
+  const ecrireFinChantier = ecrire(async (lotId, champs) => {
+    verifier(await supabase.from('fin_chantier_lots')
+      .upsert({ affaire_id: affaireId, lot_id: lotId, ...champs }, { onConflict: 'lot_id' }))
+  })
+
   return {
-    ...donnees, ...etat, liens, obtenirLiens, recharger,
+    ...donnees, ...etat, liens, obtenirLiens, recharger, ecrireFinChantier,
     creerVisite, modifierVisite, supprimerVisite, emettreVisite, rouvrirVisite,
     ajouterReserve, modifierReserve, supprimerReserve, constater, annulerConstat,
     ajouterPhotos, remplacerPhoto, modifierLegendePhoto, supprimerPhoto,

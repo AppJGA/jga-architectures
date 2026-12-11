@@ -339,19 +339,24 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
 // ─── Bandeau totaux ───────────────────────────────────────────────────────────
 
 // Une seule bande, peu haute : le tableau est l'essentiel de la page et
-// doit garder la place (demande de l'agence). Chiffres sur une ligne, les
-// paramètres de l'affaire au bout ; l'alerte des aléas colore leur chiffre
-// au lieu d'ajouter une rangée.
+// doit garder la place (demande de l'agence). Intitulé au-dessus, montant
+// dessous, blocs bien espacés pour que les montants ne se collent pas ;
+// l'alerte des aléas colore leur chiffre au lieu d'ajouter une rangée.
 function Chiffre({ label, valeur, sous, couleur, alerte, title }) {
+  const teinte = alerte ? '#92400E' : null
   return (
     <div title={title} style={{
-      display: 'flex', alignItems: 'baseline', gap: 5, padding: '3px 6px', whiteSpace: 'nowrap',
+      display: 'flex', flexDirection: 'column', gap: 1, padding: '4px 18px', whiteSpace: 'nowrap',
       backgroundColor: alerte ? '#FEF3C7' : 'transparent', borderRadius: 2,
     }}>
-      {alerte && <AlertTriangle size={12} style={{ color: '#92400E', alignSelf: 'center' }} />}
-      <span style={{ fontSize: 10, fontWeight: 500, color: alerte ? '#92400E' : '#9C9591', letterSpacing: '0.05em', textTransform: 'uppercase' }}>{label}</span>
-      <span style={{ fontSize: 13, fontWeight: 600, color: alerte ? '#92400E' : couleur ?? '#1F1B17' }}>{valeur}</span>
-      {sous && <span style={{ fontSize: 11, color: alerte ? '#92400E' : '#9C9591' }}>{sous}</span>}
+      <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 500, color: teinte ?? '#9C9591', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+        {alerte && <AlertTriangle size={11} />}
+        {label}
+      </span>
+      <span style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+        <span style={{ fontSize: 14, fontWeight: 600, color: teinte ?? couleur ?? '#1F1B17' }}>{valeur}</span>
+        {sous && <span style={{ fontSize: 11, color: teinte ?? '#9C9591' }}>{sous}</span>}
+      </span>
     </div>
   )
 }
@@ -361,12 +366,12 @@ function Bandeau({ totaux, affaire, tva, onModifier }) {
   const seuilPct = affaire?.seuil_aleas_pct ?? 5
   const aleaAlert = alea_budget_pct > seuilPct && marches_base_ht > 0
   const signe = (v) => (v ? `${v > 0 ? '+' : ''}${euro(v)} HT` : '—')
-  const separateur = <span style={{ width: 0.5, alignSelf: 'stretch', backgroundColor: 'rgba(0,0,0,0.10)', margin: '2px 0' }} />
+  const separateur = <span style={{ width: 0.5, alignSelf: 'stretch', backgroundColor: 'rgba(0,0,0,0.10)', margin: '4px 0' }} />
 
   return (
     <div style={{
-      display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 4, rowGap: 2,
-      backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.08)', padding: '5px 12px', flexShrink: 0,
+      display: 'flex', alignItems: 'stretch', flexWrap: 'wrap', columnGap: 0, rowGap: 4,
+      backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.08)', padding: '4px 6px', flexShrink: 0,
     }}>
       <Chiffre label="Marchés" valeur={`${euro(marches_base_ht) ?? '—'} HT`} />
       {separateur}
@@ -383,7 +388,7 @@ function Bandeau({ totaux, affaire, tva, onModifier }) {
       <Chiffre label="Total" valeur={`${euro(total_general_ht) ?? '—'} HT`} couleur={colorDelta(delta_pct)}
         sous={[`${euro(total_general_ttc) ?? '—'} TTC`, marches_base_ht > 0 ? pct(delta_pct) : null].filter(Boolean).join(' · ')} />
       <div style={{ flex: 1 }} />
-      <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#9C9591', whiteSpace: 'nowrap', padding: '3px 8px' }}>
+      <div className="no-print" style={{ display: 'flex', alignItems: 'center', alignSelf: 'center', gap: 6, fontSize: 11, color: '#9C9591', whiteSpace: 'nowrap', padding: '3px 8px' }}>
         {/* Le seuil des aléas est rappelé dans leur chiffre (« 2,0 % / 5 % ») */}
         <span title="TVA de l’affaire, appliquée aux lots qui n’ont pas leur propre taux">TVA <b style={{ color: '#1F1B17', fontWeight: 500 }}>{libelleTva(tva)}</b></span>
         {/* Paramètres = champs de la fiche : responsable ou administrateur */}

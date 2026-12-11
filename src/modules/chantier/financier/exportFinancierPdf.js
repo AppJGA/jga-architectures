@@ -12,7 +12,7 @@
 // n'est recalculé ici. Pur, sans navigateur (tests/financier-pdf.test.js).
 
 import { echapperHtml } from '../../../shared/echapperHtml'
-import { formatEuros } from '../../../shared/montants'
+import { formatEurosCentimes } from '../../../shared/montants'
 import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { nettoyerHtml, estVide } from '../../../shared/planning/export/texteRiche'
 import { MARGE_PAGE_MM, STYLE_APERCU } from '../../../shared/planning/export/miseEnPageExport'
@@ -43,8 +43,8 @@ const STATUTS = { avenant_signe: 'Avenant signé', devis_valide: 'Devis validé'
 const VERT = '#2A8A4E'
 
 const e = echapperHtml
-const euro = (v) => (v === null || v === undefined || v === 0 ? '—' : e(formatEuros(v) ?? '—'))
-const euroSigne = (v) => (v ? `${v > 0 ? '+' : ''}${e(formatEuros(v))}` : '—')
+const euro = (v) => (v === null || v === undefined || v === 0 ? '—' : e(formatEurosCentimes(v) ?? '—'))
+const euroSigne = (v) => (v ? `${v > 0 ? '+' : ''}${e(formatEurosCentimes(v))}` : '—')
 
 function dateFr(iso) {
   if (!iso) return ''
@@ -55,7 +55,7 @@ function dateFr(iso) {
 /** Petit TTC sous un montant HT, si demandé. */
 function sousTtc(ht, taux, options) {
   if (!options.ttc || !ht) return ''
-  return `<span class="ttc">${e(formatEuros(ht * taux))} TTC</span>`
+  return `<span class="ttc">${e(formatEurosCentimes(ht * taux))} TTC</span>`
 }
 
 /** Les onglets à imprimer, dans l'ordre de l'écran. */
@@ -100,8 +100,8 @@ function referenceLigne(l, options) {
 function sousTraitantsHtml(lot, nbCol) {
   return (lot.sous_traitants ?? []).map(st => {
     const details = [
-      st.montant_ht != null ? `${formatEuros(st.montant_ht) ?? '0 €'} sous-traités` : null,
-      st.facture_cumule_ht != null ? `${formatEuros(st.facture_cumule_ht) ?? '0 €'} facturés` : null,
+      st.montant_ht != null ? `${formatEurosCentimes(st.montant_ht) ?? '0,00 €'} sous-traités` : null,
+      st.facture_cumule_ht != null ? `${formatEurosCentimes(st.facture_cumule_ht) ?? '0,00 €'} facturés` : null,
       st.prestations || null,
       st.paiement_direct ? 'paiement direct' : null,
     ].filter(Boolean)
@@ -191,7 +191,7 @@ function blocSituations(suivi, options) {
     const c = l.montants[s.id]
     if (!c || c.montant_ht === null) return '<td class="m muet">—</td>'
     const ret = retenue && l.garantie === 'retenue'
-      ? `<span class="ttc">${c.sans_retenue ? 'sans retenue' : `ret. ${e(formatEuros(c.retenue) ?? '0 €')}`}</span>`
+      ? `<span class="ttc">${c.sans_retenue ? 'sans retenue' : `ret. ${e(formatEurosCentimes(c.retenue) ?? '0,00 €')}`}</span>`
       : ''
     return `<td class="m">${euro(c.montant_ht)}${ret}</td>`
   }
@@ -215,7 +215,7 @@ function blocSituations(suivi, options) {
   const pied = `<tr>
     <td>TOTAL</td>
     <td class="m">${euro(totaux.marche_ht)}${options.ttc ? `<span class="ttc">${euro(totaux.marche_ttc)} TTC</span>` : ''}</td>
-    ${colonnes.map(s => `<td class="m">${euro(totaux.par_situation[s.id]?.montant_ht)}${retenue && totaux.par_situation[s.id]?.retenue ? `<span class="ttc">ret. ${e(formatEuros(totaux.par_situation[s.id].retenue))}</span>` : ''}</td>`).join('')}
+    ${colonnes.map(s => `<td class="m">${euro(totaux.par_situation[s.id]?.montant_ht)}${retenue && totaux.par_situation[s.id]?.retenue ? `<span class="ttc">ret. ${e(formatEurosCentimes(totaux.par_situation[s.id].retenue))}</span>` : ''}</td>`).join('')}
     <td class="m">${euro(totaux.cumul_ht)}</td>
     <td class="m">${e(formatPourcent(totaux.pct))}</td>
     ${avancement ? '<td></td>' : ''}
@@ -251,7 +251,7 @@ function blocFin(suivi, options) {
     <td class="m"><b>${l.dgd_ht === null ? '—' : euro(l.dgd_ht)}</b>${l.dgd_ht ? sousTtc(l.dgd_ht, l.taux, options) : ''}</td>
     <td class="c">${e(dateFr(l.dgd_recu_le)) || '—'}</td>
     <td class="c">${e(dateFr(l.dgd_transmis_le)) || '—'}</td>
-    <td class="m${l.solde_ht !== null && l.solde_ht < 0 ? ' negatif' : ''}">${l.solde_ht === null ? '—' : e(formatEuros(l.solde_ht) ?? '0 €')}</td>
+    <td class="m${l.solde_ht !== null && l.solde_ht < 0 ? ' negatif' : ''}">${l.solde_ht === null ? '—' : e(formatEurosCentimes(l.solde_ht) ?? '0,00 €')}</td>
     ${retenue ? `<td>${e(libelleGarantie(l.garantie, l.retenue_pct))}</td><td class="m retenue">${l.garantie === 'retenue' ? euro(l.retenue_a_liberer) : '—'}</td>` : ''}
   </tr>`).join('')
 
@@ -267,7 +267,7 @@ function blocFin(suivi, options) {
     <tfoot><tr>
       <td>TOTAL</td><td class="m">${euro(totaux.marche_ht)}</td><td class="m">${euro(totaux.cumul_ht)}</td>
       <td class="m">${totaux.dgd_ht === null ? '—' : euro(totaux.dgd_ht)}</td><td></td><td></td>
-      <td class="m">${totaux.solde_ht === null ? '—' : e(formatEuros(totaux.solde_ht) ?? '0 €')}</td>
+      <td class="m">${totaux.solde_ht === null ? '—' : e(formatEurosCentimes(totaux.solde_ht) ?? '0,00 €')}</td>
       ${retenue ? `<td></td><td class="m retenue">${euro(totaux.retenue_totale)}</td>` : ''}
     </tr></tfoot>
   </table>

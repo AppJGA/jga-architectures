@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { libelleNumeroLot } from '../../../shared/lots/numeroLot'
-import { formatEuros } from '../../../shared/montants'
+import { formatEurosCentimes } from '../../../shared/montants'
 import { ModaleConfirmation } from '../../../shared/components/ModaleConfirmation'
 import { prochainNumero, lireMontantSaisi, formatPourcent, libelleTva } from './situationsLogique'
 
@@ -17,7 +17,7 @@ const VERT = 'var(--affaire-accent, #2A8A4E)'
 const TH = { fontSize: 10, fontWeight: 600, color: '#9C9591', letterSpacing: '0.05em', textTransform: 'uppercase', padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap', background: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.1)' }
 const TD = { fontSize: 12, padding: '6px 10px', textAlign: 'right', whiteSpace: 'nowrap', borderBottom: '0.5px solid rgba(0,0,0,0.06)', verticalAlign: 'top' }
 const COLLE = { position: 'sticky', left: 0, zIndex: 1, textAlign: 'left', minWidth: 200, maxWidth: 240, whiteSpace: 'normal' }
-const euro = (v) => (v === null || v === undefined ? '—' : formatEuros(v) ?? '—')
+const euro = (v) => (v === null || v === undefined ? '—' : formatEurosCentimes(v) ?? '—')
 
 function dateFr(iso) {
   if (!iso) return null

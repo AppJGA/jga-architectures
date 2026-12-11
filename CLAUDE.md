@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 1996 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
+npm test         # 1997 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -1607,7 +1607,9 @@ sans les colonnes HT (`erreurColonnesHT` / `sansColonnesHT`). Les phases
 HT / TTC ; le TTC d'un marché suit son HT au taux de l'affaire.
 Saisie **au centime** : tout champ de montant porte `step="0.01"` (un
 `step="100"` refusait 414 685 €) ; affichage par `formatEuros`, centimes
-montrés seulement quand il y en a.
+montrés seulement quand il y en a — sauf dans le **suivi financier du
+chantier**, où tout montant porte ses centimes (« 12 000,00 € »,
+`formatEurosCentimes`, demande de l'agence).
 
 ## Suivi financier du chantier (`src/modules/chantier/financier/`)
 

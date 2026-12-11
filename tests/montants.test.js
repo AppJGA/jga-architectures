@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { tvaAffaire, htDe, ttcDe, montantsAffaire, erreurColonnesHT, sansColonnesHT, formatEuros } from '../src/shared/montants.js'
+import { tvaAffaire, htDe, ttcDe, montantsAffaire, erreurColonnesHT, sansColonnesHT, formatEuros, formatEurosCentimes } from '../src/shared/montants.js'
 
 test('taux de TVA de l’affaire, 20 % par défaut', () => {
   assert.equal(tvaAffaire({ taux_tva: 1.1 }), 1.1)
@@ -42,4 +42,13 @@ test('un montant s’affiche au centime près quand il en a', () => {
   assert.equal(nbsp(formatEuros(497622.0000001)), '497 622 €')
   assert.equal(formatEuros(''), null)
   assert.equal(formatEuros(null), null)
+})
+
+test('suivi financier du chantier : toujours les centimes, même sans décimale', () => {
+  const nbsp = (t) => t.replace(/[\u202f\u00a0]/g, ' ')
+  assert.equal(nbsp(formatEurosCentimes(12000)), '12 000,00 €')
+  assert.equal(nbsp(formatEurosCentimes(-830)), '-830,00 €')
+  assert.equal(nbsp(formatEurosCentimes('414685.5')), '414 685,50 €')
+  assert.equal(nbsp(formatEurosCentimes(0)), '0,00 €')
+  assert.equal(formatEurosCentimes(null), null)
 })

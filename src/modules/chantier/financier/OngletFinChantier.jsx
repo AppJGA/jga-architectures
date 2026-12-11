@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { libelleNumeroLot } from '../../../shared/lots/numeroLot'
-import { formatEuros } from '../../../shared/montants'
+import { formatEurosCentimes } from '../../../shared/montants'
 import { lireMontantSaisi, libelleGarantie } from './situationsLogique'
 
 // ─── Onglet « Fin de chantier » du suivi financier : DGD et retenue ─────────
@@ -12,7 +12,7 @@ import { lireMontantSaisi, libelleGarantie } from './situationsLogique'
 const TH = { fontSize: 10, fontWeight: 600, color: '#9C9591', letterSpacing: '0.05em', textTransform: 'uppercase', padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap', background: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.1)' }
 const TD = { fontSize: 12, padding: '6px 10px', textAlign: 'right', whiteSpace: 'nowrap', borderBottom: '0.5px solid rgba(0,0,0,0.06)' }
 const CHAMP = { minHeight: 0, height: 28, padding: '0 6px', fontSize: 12, border: '0.5px solid rgba(0,0,0,0.12)', borderRadius: 2, background: '#FAFAF9', boxSizing: 'border-box' }
-const euro = (v) => (v === null || v === undefined ? '—' : formatEuros(v) ?? '—')
+const euro = (v) => (v === null || v === undefined ? '—' : formatEurosCentimes(v) ?? '—')
 
 function ChampMontant({ valeur, desactive, onEnregistrer }) {
   const [texte, setTexte] = useState(valeur ?? '')

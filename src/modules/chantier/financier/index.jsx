@@ -13,7 +13,7 @@ import { generateFtmPdf } from '../ftm/generateFtmPdf'
 import { referenceFtm } from '../ftm/ligneFinanciereLogique'
 import { ModaleConfirmation } from '../../../shared/components/ModaleConfirmation'
 import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
-import { formatEuros } from '../../../shared/montants'
+import { formatEurosCentimes } from '../../../shared/montants'
 import { libelleTva, formatPourcent } from './situationsLogique'
 import { OngletSituations } from './OngletSituations'
 import { OngletFinChantier } from './OngletFinChantier'
@@ -58,7 +58,7 @@ const C = { des: 3, ent: 2, ale: 1.5, ada: 1.5, mo: 1.5, ht: 1.5, pct: 0.8, ttc:
 
 function euro(v) {
   if (v == null || v === 0) return null
-  return formatEuros(v)
+  return formatEurosCentimes(v)
 }
 
 function pct(v) {
@@ -904,8 +904,8 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChanger
               <span style={{ color: '#9C9591' }}>Sous-traitant : </span>
               <span style={{ fontWeight: 500 }}>{st.nom}</span>
               {[
-                st.montant_ht != null ? `${euro(st.montant_ht) ?? '0 €'} sous-traités` : null,
-                st.facture_cumule_ht != null ? `${euro(st.facture_cumule_ht) ?? '0 €'} facturés` : null,
+                st.montant_ht != null ? `${euro(st.montant_ht) ?? '0,00 €'} sous-traités` : null,
+                st.facture_cumule_ht != null ? `${euro(st.facture_cumule_ht) ?? '0,00 €'} facturés` : null,
                 st.prestations,
                 st.paiement_direct ? 'paiement direct' : null,
               ].filter(Boolean).map(t => ` · ${t}`).join('')}

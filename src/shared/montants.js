@@ -12,14 +12,21 @@ const vide = (v) => v === null || v === undefined || v === ''
  * Un montant en euros : au centime quand il en a (414 685,50 €), sans
  * décimales sinon (414 685 €). null si rien.
  */
-export function formatEuros(v) {
+export function formatEuros(v, { centimes = false } = {}) {
   if (vide(v) || !Number.isFinite(Number(v))) return null
   const n = arrondi(Number(v))
-  const decimales = Number.isInteger(n) ? 0 : 2
+  const decimales = centimes || !Number.isInteger(n) ? 2 : 0
   return new Intl.NumberFormat('fr-FR', {
     style: 'currency', currency: 'EUR', minimumFractionDigits: decimales, maximumFractionDigits: decimales,
   }).format(n)
 }
+
+/**
+ * Montant toujours aux centimes (« 12 000,00 € ») : règle du suivi financier
+ * du chantier, demandée par l'agence (2026-12-11) — ailleurs, les centimes
+ * ne s'affichent que s'il y en a.
+ */
+export const formatEurosCentimes = (v) => formatEuros(v, { centimes: true })
 
 /** Taux de TVA de l'affaire, multiplicateur (1,20 pour 20 %). */
 export function tvaAffaire(affaire) {

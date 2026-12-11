@@ -1013,6 +1013,8 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const ftmFenetre = ftmOuverteId === 'nouvelle' || !!ftmToEdit
   const [ftmASupprimer, setFtmASupprimer] = useState(null)
   const [erreurSuppression, setErreurSuppression] = useState(null)
+  const [ligneASupprimer, setLigneASupprimer] = useState(null)
+  const [erreurSuppressionLigne, setErreurSuppressionLigne] = useState(null)
   const lotsReels = lots.filter(l => !l.sansLot)
   // Onglet ouvert, gardé dans l'adresse (un rechargement y ramène)
   const onglet = ['situations', 'fin'].includes(params.get('onglet')) ? params.get('onglet') : 'marches'
@@ -1041,8 +1043,14 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
       const fiche = ftms.find(f => f.id === ligne.ftm_id)
       if (fiche) { setFtmASupprimer(fiche); return }
     }
-    if (!window.confirm('Supprimer cette ligne ?')) return
-    await deleteLigne(ligne.id)
+    setErreurSuppressionLigne(null)
+    setLigneASupprimer(ligne)
+  }
+
+  const supprimerLigne = async () => {
+    const { error } = await deleteLigne(ligneASupprimer.id)
+    if (error) { setErreurSuppressionLigne(error.message ?? 'La ligne n’a pas pu être supprimée.'); return }
+    setLigneASupprimer(null)
   }
 
   // Le devis choisi dans la fenêtre part une fois la ligne enregistrée (une
@@ -1427,6 +1435,39 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           onSave={enregistrerFtm}
           onSaveAndExport={enregistrerEtExporterFtm}
           lectureSeule={lectureSeule}
+        />
+      )}
+
+      {ligneASupprimer && (
+        <ModaleConfirmation
+          danger
+          titre="Supprimer cette ligne ?"
+          texte={ligneASupprimer.devis_chemin
+            ? 'La ligne sortira du suivi financier et des totaux du lot, avec le devis qui lui est joint. Cette suppression est définitive.'
+            : 'La ligne sortira du suivi financier et des totaux du lot. Cette suppression est définitive.'}
+          details={
+            <>
+              <p style={{ margin: 0, fontWeight: 500 }}>
+                {[ligneASupprimer.reference, ligneASupprimer.intitule].filter(Boolean).join(' · ') || 'Ligne sans intitulé'}
+              </p>
+              <p style={{ margin: '4px 0 0', fontSize: 12, color: '#5E5854' }}>
+                {[
+                  (() => { const lot = lotsReels.find(l => l.id === ligneASupprimer.lot_id); return lot ? libelleNumeroLot(lot) : 'Sans lot attribué' })(),
+                  CAT[ligneASupprimer.categorie]?.label,
+                  STATUT[ligneASupprimer.statut]?.label,
+                ].filter(Boolean).join(' · ')}
+              </p>
+              <p style={{ margin: '6px 0 0', fontSize: 14, fontWeight: 600, color: '#1F1B17', fontVariantNumeric: 'tabular-nums' }}>
+                {euro(ligneASupprimer.montant_ht)
+                  ? `${ligneASupprimer.montant_ht > 0 ? '+' : ''}${euro(ligneASupprimer.montant_ht)} HT`
+                  : 'Montant non renseigné'}
+              </p>
+              {erreurSuppressionLigne && <p role="alert" style={{ margin: '8px 0 0', fontSize: 12, color: '#B8412C' }}>{erreurSuppressionLigne}</p>}
+            </>
+          }
+          libelle="Supprimer la ligne"
+          onConfirmer={supprimerLigne}
+          onAnnuler={() => { setLigneASupprimer(null); setErreurSuppressionLigne(null) }}
         />
       )}
 

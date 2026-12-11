@@ -532,10 +532,17 @@ export default function CarnetAdressesPage() {
       setErreurSuppression(`Suppression impossible : l'organisation est attribuée à des lots d'affaires que vous ne pouvez pas modifier (${bloquantes.join(', ')}).`)
       return
     }
-    // Attributions d'abord : un refus RLS (affaire non modifiable) ne rend pas d'erreur
+    // Attributions d'abord : un refus RLS (affaire non modifiable) ne rend pas d'erreur.
+    // Le marché appartient au lot (migration 087) : seule l'entreprise en est
+    // retirée ; sans la 087 (entreprise obligatoire), la ligne part comme avant.
     const connues = entreprise.lot_entreprises?.length ?? 0
-    const { data: retirees, error: errLots } = await supabase
-      .from('lot_entreprises').delete().eq('entreprise_id', entreprise.id).select('id')
+    let { data: retirees, error: errLots } = await supabase
+      .from('lot_entreprises').update({ entreprise_id: null, interlocuteur_id: null })
+      .eq('entreprise_id', entreprise.id).select('id')
+    if (errLots?.code === '23502') {
+      ({ data: retirees, error: errLots } = await supabase
+        .from('lot_entreprises').delete().eq('entreprise_id', entreprise.id).select('id'))
+    }
     if (errLots) { setErreurSuppression(errLots.message); return }
     if ((retirees?.length ?? 0) < connues) {
       setErreurSuppression("Suppression impossible : l'organisation est attribuée à des lots d'affaires que vous ne pouvez pas modifier.")

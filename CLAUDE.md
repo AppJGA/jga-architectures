@@ -192,7 +192,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 86 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 87 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -1652,7 +1652,16 @@ de chaque situation, au taux du lot**, et seulement si le lot est en
 `garantie = 'retenue'` (sinon caution bancaire ou aucune). **TVA par
 lot** (`lot_entreprises.taux_tva`, null = taux de l'affaire, `tauxDuLot`) :
 réglée avec le marché dans Entreprises & Lots, comme la garantie et son
-pourcentage ; le TTC général est la somme des TTC des lots. **Sous-
+pourcentage ; le TTC général est la somme des TTC des lots. **Le marché
+appartient au lot, pas à l'entreprise** (demande de l'agence, migration
+087 : `lot_entreprises.entreprise_id` facultatif) : carte « Marché du lot »
+avec sa propre fenêtre (`MarcheModal`, `enregistrerMarche`), réglable avant
+toute attribution ; « Changer l'entreprise » n'écrit plus que l'entreprise
+et l'interlocuteur (`assignerEntreprise`). Une ligne sans entreprise est
+écartée des feuilles de présence (CR, OPR) ; supprimer une organisation du
+carnet retire l'entreprise des lignes au lieu de les supprimer (sans la
+087 : suppression comme avant, et le marché d'un lot sans entreprise est
+refusé avec un message). **Sous-
 traitants** (`sous_traitants`, plusieurs par lot, fiche du carnet ou nom
 libre, paiement direct) : carte du lot dans Entreprises & Lots
 (`SousTraitants.jsx`, `useSousTraitants`). **Export Excel**

@@ -262,7 +262,8 @@ export function useCompteRendu(crId, affaireId) {
     ] = await Promise.all([
       supabase.from('comptes_rendus').select('statut').eq('id', crId).single(),
       supabase.from('affaire_interlocuteurs').select('id').eq('affaire_id', affaireId),
-      supabase.from('lot_entreprises').select('id').eq('affaire_id', affaireId),
+      // Un lot dont seul le marché est réglé (migration 087) n'a personne à pointer
+      supabase.from('lot_entreprises').select('id').eq('affaire_id', affaireId).not('entreprise_id', 'is', null),
       supabase.from('cr_presences').select(SELECT_PRESENCES).eq('cr_id', crId),
     ])
     const erreur = e0 ?? e1 ?? e2 ?? e3

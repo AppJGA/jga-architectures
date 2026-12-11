@@ -527,7 +527,9 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
       .then(({ data, error }) => {
         // Sans réseau, la liste gardée sur l'appareil (ou rien) : pas d'alerte
         if (error && !erreurReseau(error)) signalerErreur(error)
-        else setLotEntreprises(data ?? [])
+        // Un lot dont seul le marché est réglé (migration 087) n'a pas d'entreprise ; filtré
+        // ici et pas dans la requête, pour garder l'adresse que la mémoire hors ligne connaît
+        else setLotEntreprises((data ?? []).filter((le) => le.entreprises))
       })
   }, [affaire?.id, signalerErreur])
 

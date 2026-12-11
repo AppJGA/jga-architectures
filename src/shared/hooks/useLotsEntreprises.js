@@ -12,6 +12,10 @@ const sansMarche086 = (ligne) => {
   return copie
 }
 
+// Sans la migration 087, une ligne sans entreprise est refusée (not null)
+const erreurEntrepriseObligatoire = (error) =>
+  error?.code === '23502' || (/entreprise_id/.test(String(error?.message ?? '')) && /null/.test(String(error?.message ?? '')))
+
 function flattenLot(lot) {
   const le = lot.lot_entreprises?.[0] ?? null
   const e = le?.entreprises ?? null
@@ -104,20 +108,31 @@ export function useLotsEntreprises(affaireId) {
     return { error: err }
   }
 
-  // TVA du lot et garantie (086) ne partent que s'ils sont fournis : une
-  // écriture qui ne les touche pas (interlocuteur) ne les remet pas à zéro
-  const assignerEntreprise = async (lotId, { entreprise_id, interlocuteur_id, montant_marche_ht, montant_marche_ttc, date_notification, observations, taux_tva, garantie, retenue_pct }) => {
+  // Une seule ligne `lot_entreprises` par lot porte l'entreprise retenue ET
+  // le marché. Chaque écriture n'envoie que les champs fournis : changer
+  // d'entreprise ne touche pas au marché, régler le marché ne touche pas à
+  // l'entreprise (demande de l'agence, migration 087).
+  const ecrireLigneLot = async (lotId, champsFournis) => {
     const lot = lots.find(l => l.id === lotId)
-    const champs = { entreprise_id, interlocuteur_id, montant_marche_ht, montant_marche_ttc, date_notification, observations }
-    for (const [cle, valeur] of Object.entries({ taux_tva, garantie, retenue_pct })) {
-      if (valeur !== undefined) champs[cle] = valeur
-    }
+    const champs = Object.fromEntries(Object.entries(champsFournis).filter(([, v]) => v !== undefined))
     const replis = [[erreurMarche086, sansMarche086]]
     const { error: err } = lot?.lot_entreprise_id
       ? await ecrireAvecReplis((c) => supabase.from('lot_entreprises').update(c).eq('id', lot.lot_entreprise_id), champs, replis)
       : await ecrireAvecReplis((c) => supabase.from('lot_entreprises').insert(c), { lot_id: lotId, affaire_id: affaireId, ...champs }, replis)
     if (!err) await fetch()
     return { error: err }
+  }
+
+  const assignerEntreprise = (lotId, { entreprise_id, interlocuteur_id }) =>
+    ecrireLigneLot(lotId, { entreprise_id, interlocuteur_id })
+
+  // Marché d'un lot sans entreprise : refusé tant que la 087 n'est pas passée
+  const enregistrerMarche = async (lotId, { montant_marche_ht, montant_marche_ttc, date_notification, observations, taux_tva, garantie, retenue_pct }) => {
+    const res = await ecrireLigneLot(lotId, { montant_marche_ht, montant_marche_ttc, date_notification, observations, taux_tva, garantie, retenue_pct })
+    if (res.error && erreurEntrepriseObligatoire(res.error)) {
+      return { error: { message: 'Pour régler le marché d’un lot sans entreprise, la base doit recevoir la migration 087. En attendant, assignez d’abord une entreprise.' } }
+    }
+    return res
   }
 
   const retirerEntreprise = async (lotId) => {
@@ -131,7 +146,7 @@ export function useLotsEntreprises(affaireId) {
     return { error: err }
   }
 
-  return { lots, loading, error, createLot, updateLot, deleteLot, assignerEntreprise, retirerEntreprise, refetch: fetch }
+  return { lots, loading, error, createLot, updateLot, deleteLot, assignerEntreprise, enregistrerMarche, retirerEntreprise, refetch: fetch }
 }
 
 export function useEntreprises() {

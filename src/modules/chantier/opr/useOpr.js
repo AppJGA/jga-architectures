@@ -49,7 +49,9 @@ export function useOpr(affaireId) {
       if (photosIndisponibles(echec.error)) return null
       throw echec.error
     }
-    const [visites, reserves, constats, photos, pastilles, presences, archives, lots, lotEntreprises, zones, ftms] = tables.map((t) => t.data ?? [])
+    const [visites, reserves, constats, photos, pastilles, presences, archives, lots, lotsMarches, zones, ftms] = tables.map((t) => t.data ?? [])
+    // Un lot dont seul le marché est réglé (migration 087) n'a pas d'entreprise à convoquer
+    const lotEntreprises = lotsMarches.filter((le) => le.entreprises)
     // Procès-verbaux : migration 046, lus à part pour que le module reste
     // utilisable tant qu'elle n'est pas passée (pvs = null)
     const pv = await supabase.from('opr_pv').select('*').eq('affaire_id', affaireId)
@@ -114,7 +116,7 @@ export function useOpr(affaireId) {
     const concernes = new Set(lot_ids)
     const lignes = [
       ...verifier(interlos).map((i) => ({ interlocuteur_id: i.id, convoque: true, ...copiePresence({ interlocuteur_id: i.id, affaire_interlocuteurs: i }) })),
-      ...verifier(lotsEnt).filter((le) => concernes.size === 0 || concernes.has(le.lot_id))
+      ...verifier(lotsEnt).filter((le) => le.entreprises && (concernes.size === 0 || concernes.has(le.lot_id)))
         .map((le) => ({ lot_entreprise_id: le.id, convoque: true, ...copiePresence({ lot_entreprise_id: le.id, lot_entreprises: le }) })),
     ].map((l) => ({ affaire_id: affaireId, visite_id: visite.id, ...l }))
     if (lignes.length > 0) verifier(await supabase.from('opr_presences').insert(lignes))

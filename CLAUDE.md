@@ -1632,7 +1632,13 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   ni refusée, ni décochée) — tableau, situations, tuile de l'affaire,
   Excel, PDF (montrée avec l'option « Travaux refusés ou non comptés »).
   Sans la 089, la ligne ne porte pas la colonne et la case n'apparaît
-  pas. Toucher le nom
+  pas. **Flèche de retour** (comme au planning, ⌘Z hors saisie et sans
+  fenêtre ouverte) : rétablit la dernière ligne supprimée, à l'identique
+  (même id, même `ordre`, même devis) ; pile de 20 dans la séance
+  (`annulationLogique.js`, testé). Le PDF du devis n'est effacé que
+  lorsque sa ligne sort de la pile ou que la page est quittée ; un reste
+  part par « Nettoyer le stockage ». Les fiches FTM n'y passent pas.
+  Toucher le nom
   d'une ligne = le crayon (la fiche pour une FTM). L'étiquette de statut a
   un menu (`MenuStatut`, en portail) : une ligne de FTM y change la
   **décision de sa fiche** (accepté / en attente / renoncé, date du jour si

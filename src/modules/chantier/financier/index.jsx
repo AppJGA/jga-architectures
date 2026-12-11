@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2 } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -12,6 +12,7 @@ import { FtmFormModal } from '../ftm/FtmFormModal'
 import { generateFtmPdf } from '../ftm/generateFtmPdf'
 import { referenceFtm } from '../ftm/ligneFinanciereLogique'
 import { ModaleConfirmation } from '../../../shared/components/ModaleConfirmation'
+import { libelleAnnulation } from './annulationLogique'
 import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { formatEurosCentimes } from '../../../shared/montants'
 import { libelleTva, formatPourcent } from './situationsLogique'
@@ -1021,7 +1022,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const navigate = useNavigate()
   const { affaire, loading: affaireLoading } = useAffaire(affaireId)
   const {
-    tableau, suivi, situationsDisponibles, loading: tableauLoading, addLigne, updateLigne, deleteLigne, basculerComptee, refetch: refetchFinancier,
+    tableau, suivi, situationsDisponibles, loading: tableauLoading, addLigne, updateLigne, deleteLigne, suppressions, annulerSuppression, basculerComptee, refetch: refetchFinancier,
     joindreDevis, retirerDevis, lireDevis,
     ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche,
   } = useSuiviFinancier(affaireId, affaire)
@@ -1171,6 +1172,36 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
     if (error) setErreurStatut(error.message ?? 'La ligne n’a pas pu être modifiée.')
   }
 
+  // Flèche de retour (comme au planning) : la dernière ligne supprimée
+  // revient à sa place, et la liste se recentre sur elle
+  const libelleRetour = libelleAnnulation(suppressions)
+  const annuler = async () => {
+    setErreurStatut(null)
+    const { error, ligne } = await annulerSuppression()
+    if (error) setErreurStatut(error.message)
+    else if (ligne) montrerLot(ligne.lot_id, ligne.id)
+  }
+  // Le raccourci lit toujours la dernière version (sans se réabonner à chaque rendu)
+  const annulerRef = useRef(annuler)
+  useEffect(() => { annulerRef.current = annuler })
+
+  // ⌘Z / Ctrl+Z : ni pendant une saisie, ni fenêtre ouverte (le geste y a
+  // un autre sens), ni hors de l'onglet des lignes
+  useEffect(() => {
+    if (lectureSeule || onglet !== 'marches') return undefined
+    const touche = (e) => {
+      if (e.key.toLowerCase() !== 'z' || e.shiftKey || !(e.metaKey || e.ctrlKey)) return
+      const actif = document.activeElement
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(actif?.tagName) || actif?.isContentEditable) return
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return
+      if (!libelleRetour) return
+      e.preventDefault()
+      annulerRef.current()
+    }
+    window.addEventListener('keydown', touche)
+    return () => window.removeEventListener('keydown', touche)
+  }, [lectureSeule, onglet, libelleRetour])
+
   const exporterExcel = () => exporterSuiviFinancierExcel({ affaire, tableau, suivi })
   // Stable : la fenêtre s'abonne à Échap avec elle
   const fermerExportPdf = useCallback(() => setExportPdfOuvert(false), [])
@@ -1296,6 +1327,21 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
 
           {/* Actions */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', marginLeft: 'auto', padding: '5px 0' }}>
+            {!lectureSeule && onglet === 'marches' && (
+              <button
+                type="button" onClick={annuler} disabled={!libelleRetour}
+                title={libelleRetour ? `Annuler : ${libelleRetour} (⌘Z)` : 'Annuler (⌘Z)'}
+                aria-label={libelleRetour ? `Annuler la ${libelleRetour}` : 'Annuler'}
+                style={{
+                  width: 28, height: 28, padding: 0, minHeight: 0, minWidth: 0, borderRadius: 2,
+                  border: '0.5px solid rgba(0,0,0,0.12)', backgroundColor: 'white',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  color: '#5E5854', cursor: libelleRetour ? 'pointer' : 'not-allowed', opacity: libelleRetour ? 1 : 0.4,
+                }}
+              >
+                <Undo2 size={13} strokeWidth={1.25} />
+              </button>
+            )}
             {onglet === 'marches' && <BoutonFiltre filtre={filter} onChange={setFilter} />}
             {/* L'export reste ; ajouter une ligne ou une fiche, non */}
             <button

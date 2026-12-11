@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { supabase } from '../../core/supabase/client'
 import { buildTableau } from '../../modules/chantier/financier/tableauLogique'
 import { suiviSituations } from '../../modules/chantier/financier/situationsLogique'
 import { avancementParLot } from '../../modules/chantier/comptes-rendus/avancementLogique'
 import { ecrireAvecReplis } from '../repliColonnes'
 import { BUCKET_DEVIS, cheminDevis, refusDevis, erreurSans088 } from '../../modules/chantier/financier/devisLogique'
+import { empilerSuppression, devisAEffacer, issueRetablissement } from '../../modules/chantier/financier/annulationLogique'
 
 const MESSAGE_SANS_088 = 'Pour joindre un devis, la base doit recevoir la migration 088.'
 
@@ -122,14 +123,56 @@ export function useSuiviFinancier(affaireId, affaire) {
     return { error: echec }
   }
 
-  // Le fichier du devis part après la ligne (un échec le laisse à « Nettoyer
-  // le stockage », qui le retrouve par `fichiers_orphelins`)
+  // ── Suppression d'une ligne, et retour en arrière ─────────────────────────
+  // La ligne supprimée est gardée telle que la base la rendait, pour revenir
+  // à l'identique. Son devis reste dans le stockage tant qu'elle peut revenir
+  // (`annulationLogique.js`) ; il part quand elle sort de la pile.
+  const [suppressions, setSuppressions] = useState([])
+  // La pile lue par les gestes et au départ de la page ; tenue à jour à
+  // chaque changement (la changer pendant le rendu est interdit)
+  const pileCourante = useRef([])
+  const changerPile = (pile) => { pileCourante.current = pile; setSuppressions(pile) }
+
+  const effacerDevis = (lignes) => {
+    const chemins = devisAEffacer(lignes)
+    // Sans attendre : un échec laisse le fichier à « Nettoyer le stockage »
+    if (chemins.length) supabase.storage.from(BUCKET_DEVIS).remove(chemins)
+  }
+
+  // Page quittée, ou autre affaire : plus aucune ligne ne reviendra
+  useEffect(() => () => {
+    effacerDevis(pileCourante.current)
+    pileCourante.current = []
+    setSuppressions([])
+  }, [affaireId])
+
   const deleteLigne = async (id) => {
-    const chemin = brut?.lignesData.find(l => l.id === id)?.devis_chemin
-    const { error: err } = await supabase.from('lignes_financieres').delete().eq('id', id)
-    if (!err && chemin) await supabase.storage.from(BUCKET_DEVIS).remove([chemin])
-    if (!err) await fetch()
-    return { error: err }
+    const ligne = brut?.lignesData.find(l => l.id === id)
+    const { data, error: err } = await supabase.from('lignes_financieres').delete().eq('id', id).select('id')
+    // Un refus des règles d'accès ne rend pas d'erreur : aucune ligne touchée
+    if (!err && !data?.length) return { error: { message: 'La ligne n’a pas été supprimée (droits insuffisants ?).' } }
+    if (err) return { error: err }
+    if (ligne) {
+      const { pile, ecartees } = empilerSuppression(pileCourante.current, ligne)
+      changerPile(pile)
+      effacerDevis(ecartees)
+    }
+    await fetch()
+    return { error: null }
+  }
+
+  // Rétablit la dernière ligne supprimée : même identifiant, même place
+  // (`ordre`), même devis. Les colonnes viennent de la lecture : une base
+  // sans une migration n'en reçoit pas qu'elle ignore.
+  const annulerSuppression = async () => {
+    const pile = pileCourante.current
+    const ligne = pile[pile.length - 1]
+    if (!ligne) return { error: null }
+    const { error: err } = await supabase.from('lignes_financieres').insert(ligne)
+    const { retirer, message } = issueRetablissement(err)
+    if (retirer) changerPile(pile.slice(0, -1))
+    if (!err || err.code === '23505') await fetch()
+    return { error: message ? { message } : null, ligne }
   }
 
   // ── Devis en PDF (migration 088) ───────────────────────────────────────────
@@ -221,7 +264,7 @@ export function useSuiviFinancier(affaireId, affaire) {
   return {
     tableau, suivi, loading, error,
     situationsDisponibles: !!brut?.disponible,
-    addLigne, updateLigne, deleteLigne, basculerComptee, joindreDevis, retirerDevis, lireDevis,
+    addLigne, updateLigne, deleteLigne, suppressions, annulerSuppression, basculerComptee, joindreDevis, retirerDevis, lireDevis,
     ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche,
     refetch: fetch,
   }

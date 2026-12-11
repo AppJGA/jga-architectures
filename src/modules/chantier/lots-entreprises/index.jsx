@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
-  Plus, MoreHorizontal, Mail, Pencil, X, Check, Search,
+  Plus, MoreHorizontal, Mail, Pencil, X, Check, Search, ArrowLeftRight,
 } from 'lucide-react'
 import { IconeEntreprisesLots } from '../../../shared/icones/IconesAffaire'
 import { ordonnerPersonnes, libellePersonne } from '../../../shared/lots/personnesEntreprise'
@@ -16,6 +16,15 @@ import { ecrireAvecReplis } from '../../../shared/repliColonnes'
 import { useSousTraitants } from '../../../shared/hooks/useSousTraitants'
 import { CarteSousTraitants } from './SousTraitants'
 import { GARANTIES, lireTauxSaisi, libelleTva, libelleGarantie } from '../financier/situationsLogique'
+
+// Bouton encadré des cartes du lot (« Modifier », « Changer ») : un simple
+// lien vert passait inaperçu (demande de l'agence).
+const STYLE_BOUTON_CADRE = {
+  display: 'inline-flex', alignItems: 'center', gap: 5,
+  padding: '4px 10px', borderRadius: 3,
+  border: '0.5px solid #2A8A4E', backgroundColor: 'transparent',
+  color: '#2A8A4E', fontSize: 11, cursor: 'pointer',
+}
 
 const LOT_SUGGESTIONS = [
   'Gros œuvre', 'Charpente - Couverture', 'Étanchéité', 'Façades',
@@ -660,12 +669,7 @@ function LotDetail({ lot, tva = 1.2, onEditLot, onAssign, onEditInterlocuteur, c
           </div>
           {onEditLot && <button
             onClick={onEditLot}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5,
-              padding: '4px 10px', borderRadius: 3,
-              border: '0.5px solid #2A8A4E', backgroundColor: 'transparent',
-              color: '#2A8A4E', fontSize: 11, cursor: 'pointer',
-            }}
+            style={STYLE_BOUTON_CADRE}
           >
             <Pencil size={10} /> Modifier
           </button>}
@@ -679,8 +683,8 @@ function LotDetail({ lot, tva = 1.2, onEditLot, onAssign, onEditInterlocuteur, c
             Entreprise attributaire
           </p>
           {lot.entreprise_id && onAssign && (
-            <button onClick={onAssign} style={{ fontSize: 11, color: '#2A8A4E', background: 'none', border: 'none', cursor: 'pointer' }}>
-              Changer
+            <button type="button" onClick={onAssign} style={STYLE_BOUTON_CADRE}>
+              <ArrowLeftRight size={10} /> Changer
             </button>
           )}
         </div>
@@ -764,8 +768,8 @@ function LotDetail({ lot, tva = 1.2, onEditLot, onAssign, onEditInterlocuteur, c
             Interlocuteur
           </p>
           {lot.interlocuteur_id && onEditInterlocuteur && (
-            <button onClick={onEditInterlocuteur} style={{ fontSize: 11, color: '#2A8A4E', background: 'none', border: 'none', cursor: 'pointer' }}>
-              Modifier
+            <button type="button" onClick={onEditInterlocuteur} style={STYLE_BOUTON_CADRE}>
+              <Pencil size={10} /> Modifier
             </button>
           )}
         </div>

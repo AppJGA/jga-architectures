@@ -1619,7 +1619,14 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
 - **Marchés et travaux supplémentaires** : l'écran d'origine
   (`tableauLogique.js`). Une ligne porte aussi n° d'avenant, date du devis
   et commentaire (086 ; écriture réessayée sans eux, `ecrireAvecReplis`).
-  Les sous-traitants du lot s'affichent sous son marché.
+  Les sous-traitants du lot s'affichent sous son marché. Toucher le nom
+  d'une ligne = le crayon (la fiche pour une FTM). L'étiquette de statut a
+  un menu (`MenuStatut`, en portail) : une ligne de FTM y change la
+  **décision de sa fiche** (accepté / en attente / renoncé, date du jour si
+  la fiche n'en avait pas), jamais la ligne seule. Après un enregistrement,
+  la liste se recentre sur le lot (`montrerLot`, la ligne si le lot dépasse
+  l'écran) ; `useSuiviFinancier` ne repasse plus en chargement à chaque
+  relecture (la roue remplaçait le module et la liste repartait en haut).
 - **Situations** (`OngletSituations.jsx`) : une colonne par situation
   (`situations`, numéro unique par affaire, date facultative), **ajoutée
   une à une** — jamais de colonnes vides d'avance (demande de l'agence).

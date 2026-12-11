@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -13,7 +14,7 @@ import { referenceFtm } from '../ftm/ligneFinanciereLogique'
 import { ModaleConfirmation } from '../../../shared/components/ModaleConfirmation'
 import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { formatEuros } from '../../../shared/montants'
-import { libelleTva } from './situationsLogique'
+import { libelleTva, formatPourcent } from './situationsLogique'
 import { OngletSituations } from './OngletSituations'
 import { OngletFinChantier } from './OngletFinChantier'
 import { exporterSuiviFinancierExcel } from './exportFinancierExcel'
@@ -417,30 +418,154 @@ function TableHeader({ tva }) {
   )
 }
 
+// ─── Statut d'une ligne, modifiable sur place ─────────────────────────────────
+//
+// L'étiquette porte une flèche : un menu change le statut sans ouvrir la
+// fiche. Une ligne de FTM suit la décision de sa fiche : son menu écrit la
+// décision (accepté, en attente, renoncé), jamais la ligne seule — elle se
+// désaccorderait de la fiche. « Devis validé » n'a pas d'équivalent pour une
+// fiche. Menu en portail : les lots coupent ce qui dépasse.
+
+const STATUTS_FTM = ['avenant_signe', 'en_attente', 'refuse']
+
+function MenuStatut({ ligne, onChanger }) {
+  const st = STATUT[ligne.statut] ?? STATUT.en_attente
+  const bouton = useRef(null)
+  const menu = useRef(null)
+  const [position, setPosition] = useState(null)
+  const [enCours, setEnCours] = useState(false)
+  const ouvert = position !== null
+
+  useEffect(() => {
+    if (!ouvert) return
+    const fermer = () => setPosition(null)
+    const surClic = (e) => {
+      if (menu.current?.contains(e.target) || bouton.current?.contains(e.target)) return
+      fermer()
+    }
+    const surTouche = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fermer() } }
+    document.addEventListener('pointerdown', surClic, true)
+    window.addEventListener('keydown', surTouche, true)
+    // La liste défile sous le menu : il se ferme plutôt que de flotter ailleurs
+    window.addEventListener('scroll', fermer, true)
+    window.addEventListener('resize', fermer)
+    return () => {
+      document.removeEventListener('pointerdown', surClic, true)
+      window.removeEventListener('keydown', surTouche, true)
+      window.removeEventListener('scroll', fermer, true)
+      window.removeEventListener('resize', fermer)
+    }
+  }, [ouvert])
+
+  const etiquette = {
+    fontSize: 10, fontWeight: 500, backgroundColor: st.bg, color: st.color, borderRadius: 3,
+    padding: '1px 7px', whiteSpace: 'nowrap', flexShrink: 0, textDecoration: 'none',
+  }
+  if (!onChanger) return <span style={etiquette}>{st.label}</span>
+
+  const choix = ligne.ftm_id ? STATUTS_FTM : Object.keys(STATUT)
+  const basculer = () => {
+    if (ouvert) { setPosition(null); return }
+    const r = bouton.current.getBoundingClientRect()
+    setPosition({ top: r.bottom + 4, left: r.left })
+  }
+  const choisir = async (statut) => {
+    setPosition(null)
+    if (statut === ligne.statut) return
+    setEnCours(true)
+    await onChanger(ligne, statut)
+    setEnCours(false)
+  }
+
+  return (
+    <>
+      <button ref={bouton} type="button" onClick={basculer} disabled={enCours}
+        title={ligne.ftm_id ? 'Changer la décision de la fiche' : 'Changer le statut'}
+        aria-haspopup="menu" aria-expanded={ouvert}
+        style={{
+          ...etiquette, display: 'inline-flex', alignItems: 'center', gap: 3, minHeight: 0,
+          border: `0.5px solid ${ouvert ? st.color : 'transparent'}`, cursor: 'pointer',
+          padding: '1px 4px 1px 7px', opacity: enCours ? 0.5 : 1,
+        }}>
+        {st.label}
+        <ChevronDown size={11} strokeWidth={2.2} />
+      </button>
+      {ouvert && createPortal(
+        <div ref={menu} role="menu" style={{
+          position: 'fixed', top: position.top, left: position.left, zIndex: 400,
+          minWidth: 170, backgroundColor: 'white', border: '0.5px solid rgba(0,0,0,0.15)',
+          boxShadow: '0 6px 20px rgba(0,0,0,0.12)', padding: 4,
+        }}>
+          {ligne.ftm_id && (
+            <p style={{ margin: 0, padding: '4px 8px 6px', fontSize: 10, color: '#9C9591' }}>Décision de la fiche</p>
+          )}
+          {choix.map(code => {
+            const s = STATUT[code]
+            const actuel = code === ligne.statut
+            return (
+              <button key={code} type="button" role="menuitem" onClick={() => choisir(code)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 32,
+                  padding: '4px 8px', border: 'none', background: actuel ? '#FAF7F2' : 'transparent',
+                  cursor: 'pointer', textAlign: 'left',
+                }}>
+                <span style={{ fontSize: 11, fontWeight: 500, backgroundColor: s.bg, color: s.color, borderRadius: 3, padding: '2px 8px', whiteSpace: 'nowrap' }}>
+                  {s.label}
+                </span>
+                <span style={{ flex: 1 }} />
+                {actuel && <Check size={13} color="#2A8A4E" />}
+              </button>
+            )
+          })}
+        </div>,
+        document.body
+      )}
+    </>
+  )
+}
+
+// Ajouter une ligne au lot : bouton plein, bien visible au bout de la ligne
+function BoutonAjouter({ onClick }) {
+  return (
+    <button type="button" onClick={onClick} title="Ajouter un travail supplémentaire à ce lot"
+      aria-label="Ajouter une ligne à ce lot"
+      style={{
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        width: 28, height: 28, minHeight: 0, flexShrink: 0, borderRadius: 3, border: 'none',
+        backgroundColor: 'var(--affaire-accent, #2A8A4E)', color: 'white', cursor: 'pointer',
+        boxShadow: '0 1px 2px rgba(0,0,0,0.15)',
+      }}>
+      <Plus size={17} strokeWidth={2.4} />
+    </button>
+  )
+}
+
 // ─── Lot section ──────────────────────────────────────────────────────────────
 
-function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm }) {
+function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut }) {
   const [hovered, setHovered] = useState(false)
   if (filter !== 'all' && ligne.statut !== filter) return null
 
   const isRefuse = ligne.statut === 'refuse'
-  const st = STATUT[ligne.statut]
   const cat = ligne.categorie
+  // Toucher le nom ouvre la même fenêtre que le crayon (la fiche pour une
+  // FTM, consultable même en lecture seule)
+  const ouvrir = ligne.ftm_id ? () => onOpenFtm(ligne.ftm_id) : onEdit ? () => onEdit(ligne) : null
 
   const montantInCol = (targetCat) =>
     cat === targetCat && ligne.montant_ht !== 0 ? (
-      <span style={{ color: montantColor(ligne.montant_ht, cat), fontWeight: 500 }}>
+      <span style={{ color: montantColor(ligne.montant_ht, cat), fontWeight: 500, textDecoration: isRefuse ? 'line-through' : 'none' }}>
         {ligne.montant_ht > 0 ? '+' : ''}{euro(ligne.montant_ht)}
       </span>
     ) : <span style={{ color: 'rgba(0,0,0,0.15)' }}>—</span>
 
   return (
     <div
+      data-ligne-id={ligne.id}
       style={{
         display: 'flex', alignItems: 'center', gap: 4,
         padding: '6px 14px',
         backgroundColor: hovered ? '#FAFAFA' : '#FAFAF9',
-        textDecoration: isRefuse ? 'line-through' : 'none',
         opacity: isRefuse ? 0.65 : 1,
       }}
       onMouseEnter={() => setHovered(true)}
@@ -479,12 +604,23 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm }) {
             {ligne.ftm_numero != null && `FTM-${String(ligne.ftm_numero).padStart(3, '0')}`}
           </button>
         )}
-        <span title={ligne.commentaire ?? undefined} style={{ fontSize: 12, color: '#1F1B17', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {ligne.intitule}
-        </span>
-        <span style={{ fontSize: 10, fontWeight: 500, backgroundColor: st.bg, color: st.color, borderRadius: 3, padding: '1px 7px', whiteSpace: 'nowrap', flexShrink: 0 }}>
-          {st.label}
-        </span>
+        {ouvrir ? (
+          <button type="button" onClick={ouvrir}
+            title={[ligne.commentaire, ligne.ftm_id ? 'Ouvrir la fiche' : 'Modifier la ligne'].filter(Boolean).join(' — ')}
+            className="financier-nom-ligne"
+            style={{
+              fontSize: 12, color: '#1F1B17', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              background: 'none', border: 'none', padding: 0, minHeight: 0, cursor: 'pointer', textAlign: 'left',
+              textDecoration: isRefuse ? 'line-through' : 'none', font: 'inherit', minWidth: 0,
+            }}>
+            {ligne.intitule}
+          </button>
+        ) : (
+          <span title={ligne.commentaire ?? undefined} style={{ fontSize: 12, color: '#1F1B17', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: isRefuse ? 'line-through' : 'none' }}>
+            {ligne.intitule}
+          </span>
+        )}
+        <MenuStatut ligne={ligne} onChanger={onChangerStatut} />
         {(ligne.numero_avenant || ligne.date_devis) && (
           <span style={{ fontSize: 10, color: '#9C9591', whiteSpace: 'nowrap', flexShrink: 0 }}>
             {[
@@ -519,13 +655,13 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm }) {
   )
 }
 
-function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, affaireId, navigate }) {
+function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChangerStatut, affaireId, navigate }) {
   // Marché de base non renseigné : le lot reste une invitation à le saisir,
   // mais ses lignes s'affichent quand même — une FTM rattachée à ce lot
   // comptait dans les totaux sans apparaître nulle part.
   if (!lot.marche_base_ht) {
     return (
-      <div style={{ marginBottom: 8, backgroundColor: 'white', borderRadius: 2, overflow: 'hidden' }}>
+      <div data-lot-id={lot.id} style={{ marginBottom: 8, backgroundColor: 'white', borderRadius: 2, overflow: 'hidden', scrollMarginTop: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px' }}>
           <span style={{ flex: 1, fontSize: 12, color: '#9C9591', fontStyle: 'italic' }}>
             {lot.sansLot ? lot.nom : libelleNumeroLot(lot)}
@@ -547,16 +683,10 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, affaireId
               Marché non renseigné — configurer dans Entreprises &amp; Lots →
             </button>
           )}
-          {!lot.sansLot && onAdd && <button
-            onClick={() => onAdd(lot.id)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#2A8A4E', padding: 2, borderRadius: 3 }}
-            title="Ajouter une ligne"
-          >
-            <Plus size={14} />
-          </button>}
+          {!lot.sansLot && onAdd && <BoutonAjouter onClick={() => onAdd(lot.id)} />}
         </div>
         {lot.lignes.map(ligne => (
-          <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} />
+          <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} />
         ))}
       </div>
     )
@@ -567,7 +697,7 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, affaireId
     : lot.lignes.some(l => l.statut === filter)
 
   return (
-    <div style={{ marginBottom: 8, backgroundColor: 'white', borderRadius: 2, overflow: 'hidden' }}>
+    <div data-lot-id={lot.id} style={{ marginBottom: 8, backgroundColor: 'white', borderRadius: 2, overflow: 'hidden', scrollMarginTop: 12 }}>
       {/* Ligne marché de base */}
       <Row bg="#FAFDF7">
         <Cel flex={C.des} bold clip>{libelleNumeroLot(lot)}</Cel>
@@ -582,13 +712,7 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, affaireId
           {lot.taux_tva_propre != null && <span style={{ display: 'block', fontSize: 10 }}>TVA {libelleTva(lot.taux_tva)}</span>}
         </Cel>
         <div style={{ flex: C.act, display: 'flex', justifyContent: 'flex-end' }}>
-          {onAdd && <button
-            onClick={() => onAdd(lot.id)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#2A8A4E', padding: 2, borderRadius: 3 }}
-            title="Ajouter une ligne"
-          >
-            <Plus size={14} />
-          </button>}
+          {onAdd && <BoutonAjouter onClick={() => onAdd(lot.id)} />}
         </div>
       </Row>
 
@@ -612,7 +736,7 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, affaireId
 
       {/* Lignes supplémentaires */}
       {lot.lignes.map(ligne => (
-        <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} />
+        <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} />
       ))}
 
       {/* Sous-total */}
@@ -745,6 +869,54 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
     if (editingLigne) await updateLigne(editingLigne.id, data)
     else await addLigne(data)
     setModalOpen(false)
+    montrerLot(data.lot_id, editingLigne?.id)
+  }
+
+  // Après un enregistrement, la liste se recentre sur le lot touché — une
+  // ligne ajoutée depuis le bouton du haut peut viser un lot hors de vue.
+  // Demandé ici, fait après le rendu qui contient la nouvelle ligne.
+  const liste = useRef(null)
+  const [lotAMontrer, setLotAMontrer] = useState(null)
+  const montrerLot = (lotId, ligneId = null) => { if (lotId) setLotAMontrer({ lotId, ligneId }) }
+  useLayoutEffect(() => {
+    if (!lotAMontrer || !liste.current) return
+    const lot = liste.current.querySelector(`[data-lot-id="${CSS.escape(lotAMontrer.lotId)}"]`)
+    if (!lot) return
+    // Un lot plus haut que la liste : centré, il cacherait la ligne touchée.
+    // On montre alors la ligne modifiée, ou la fin du lot (une ligne ajoutée
+    // s'y range).
+    if (lot.offsetHeight <= liste.current.clientHeight) {
+      lot.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
+    const ligne = lotAMontrer.ligneId
+      ? lot.querySelector(`[data-ligne-id="${CSS.escape(lotAMontrer.ligneId)}"]`)
+      : null
+    if (ligne) ligne.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    else lot.scrollIntoView({ block: 'end', behavior: 'smooth' })
+  }, [lotAMontrer, tableau])
+
+  // Statut changé depuis l'étiquette : la ligne, ou la décision de sa fiche
+  const [erreurStatut, setErreurStatut] = useState(null)
+  const changerStatut = async (ligne, statut) => {
+    setErreurStatut(null)
+    if (ligne.ftm_id) {
+      const decision = { avenant_signe: 'accepte', refuse: 'renonce', en_attente: 'en_attente' }[statut]
+      if (!decision) return
+      const fiche = ftms.find(f => f.id === ligne.ftm_id)
+      const champs = { decision }
+      // Une décision prise a sa date : celle du jour si la fiche n'en avait pas
+      if (decision !== 'en_attente' && !fiche?.date_decision) champs.date_decision = new Date().toLocaleDateString('sv-SE')
+      try {
+        await updateFtm(ligne.ftm_id, champs)
+        await refetchFinancier()
+      } catch (err) {
+        setErreurStatut(err?.message ?? 'La décision n’a pas pu être enregistrée.')
+      }
+      return
+    }
+    const { error } = await updateLigne(ligne.id, { statut })
+    if (error) setErreurStatut(error.message ?? 'Le statut n’a pas pu être enregistré.')
   }
 
   const exporterExcel = () => exporterSuiviFinancierExcel({ affaire, tableau, suivi })
@@ -768,6 +940,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const enregistrerFtm = async (data) => {
     const fiche = ftmToEdit ? await updateFtm(ftmToEdit.id, data) : await createFtm(data)
     await refetchFinancier()
+    montrerLot(fiche?.lot_id ?? data.lot_id, fiche?.ligne_financiere_id)
     return fiche
   }
   const enregistrerEtExporterFtm = async (data) => {
@@ -797,6 +970,27 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
 
   const aleaAlert = (totaux.alea_budget_pct ?? 0) > seuilPct && (totaux.marches_base_ht ?? 0) > 0
 
+  const nbLignes = lots.reduce((n, l) => n + l.lignes.length, 0)
+  const nbSituations = suivi.colonnes.length
+  const dgdRecus = suivi.lignes.filter(l => l.dgd_ht !== null).length
+  const ongletsResumes = [
+    {
+      id: 'marches', libelle: 'Marchés et travaux supplémentaires',
+      resume: `${lotsReels.length} lot${lotsReels.length > 1 ? 's' : ''} · ${nbLignes} travau${nbLignes > 1 ? 'x' : ''} supplémentaire${nbLignes > 1 ? 's' : ''}`,
+    },
+    {
+      id: 'situations', libelle: 'Situations',
+      resume: !situationsDisponibles ? 'Migration 086 à passer'
+        : nbSituations === 0 ? 'Aucune situation'
+          : `${nbSituations} situation${nbSituations > 1 ? 's' : ''} · ${formatPourcent(suivi.totaux.pct)} facturé`,
+    },
+    {
+      id: 'fin', libelle: 'Fin de chantier',
+      resume: !situationsDisponibles ? 'Migration 086 à passer'
+        : `DGD reçus : ${dgdRecus} / ${suivi.lignes.length}`,
+    },
+  ]
+
   return (
     <>
       <style>{`
@@ -808,6 +1002,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           .print-header { display: block !important; }
         }
         .print-header { display: none; }
+        .financier-nom-ligne:hover { text-decoration: underline !important; }
       `}</style>
 
       <div className="financial-module" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', backgroundColor: '#FAF7F2' }}>
@@ -857,18 +1052,29 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           </div>
         )}
 
-        {/* Onglets */}
-        <div className="no-print" style={{ display: 'flex', padding: '0 20px', backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.08)', flexShrink: 0 }}>
-          {[['marches', 'Marchés et travaux supplémentaires'], ['situations', 'Situations'], ['fin', 'Fin de chantier']].map(([id, libelle]) => (
-            <button key={id} type="button" onClick={() => changerOnglet(id)}
-              style={{
-                padding: '10px 14px', fontSize: 13, border: 'none', background: 'none', cursor: 'pointer',
-                borderBottom: `2px solid ${onglet === id ? 'var(--affaire-accent, #2A8A4E)' : 'transparent'}`,
-                fontWeight: onglet === id ? 600 : 400, color: onglet === id ? '#1F1B17' : '#9C9591',
-              }}>
-              {libelle}
-            </button>
-          ))}
+        {/* Onglets : trois grandes cartes, chacune avec son résumé */}
+        <div className="no-print" role="tablist" style={{
+          display: 'flex', gap: 8, padding: '12px 20px 0', backgroundColor: 'white',
+          borderBottom: '1px solid var(--affaire-accent, #2A8A4E)', flexShrink: 0,
+        }}>
+          {ongletsResumes.map(({ id, libelle, resume }) => {
+            const actif = onglet === id
+            return (
+              <button key={id} type="button" role="tab" aria-selected={actif} onClick={() => changerOnglet(id)}
+                style={{
+                  flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2,
+                  padding: '10px 16px 9px', cursor: 'pointer', textAlign: 'left', marginBottom: -1,
+                  borderRadius: '3px 3px 0 0',
+                  border: actif ? '1px solid var(--affaire-accent, #2A8A4E)' : '0.5px solid rgba(0,0,0,0.10)',
+                  borderTop: actif ? '3px solid var(--affaire-accent, #2A8A4E)' : '0.5px solid rgba(0,0,0,0.10)',
+                  borderBottom: actif ? '1px solid #FAF7F2' : '1px solid var(--affaire-accent, #2A8A4E)',
+                  backgroundColor: actif ? '#FAF7F2' : 'white',
+                }}>
+                <span style={{ fontSize: 14, fontWeight: 600, color: actif ? 'var(--affaire-accent, #2A8A4E)' : '#5E5854' }}>{libelle}</span>
+                <span style={{ fontSize: 11, color: '#9C9591', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{resume}</span>
+              </button>
+            )
+          })}
         </div>
 
         {/* Barre d'actions + filtres */}
@@ -977,7 +1183,12 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
         {onglet === 'marches' && <>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', margin: '0 0 0 0' }}>
           <TableHeader tva={tva} />
-          <div style={{ flex: 1, overflowY: 'auto', padding: '12px 6px' }}>
+          {erreurStatut && (
+            <p role="alert" style={{ margin: 0, padding: '8px 20px', fontSize: 12, color: '#B8412C', backgroundColor: '#FDF2EF' }}>
+              {erreurStatut}
+            </p>
+          )}
+          <div ref={liste} style={{ flex: 1, overflowY: 'auto', padding: '12px 6px' }}>
             {lots.length === 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: 200, color: '#9C9591' }}>
                 <IconeFinancierChantier size={36} style={{ marginBottom: 10, opacity: 0.3 }} />
@@ -993,6 +1204,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
                   onEdit={lectureSeule ? undefined : handleEdit}
                   onDelete={lectureSeule ? undefined : handleDelete}
                   onOpenFtm={handleOpenFtm}
+                  onChangerStatut={lectureSeule ? undefined : changerStatut}
                   affaireId={affaireId}
                   navigate={navigate}
                 />

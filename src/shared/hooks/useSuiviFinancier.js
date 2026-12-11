@@ -28,9 +28,11 @@ export function useSuiviFinancier(affaireId, affaire) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
+  // La roue d'attente ne sert qu'au premier chargement : remise à chaque
+  // relecture (après un enregistrement), elle remplaçait tout le module et
+  // la liste repartait en haut, loin du lot qu'on venait de modifier.
   const fetch = useCallback(async () => {
     if (!affaireId) return
-    setLoading(true)
 
     const [{ data: lotsData, error: e1 }, { data: lignesData, error: e2 }, { data: ftmsData }, sousTraitants, situations, cases, planning] = await Promise.all([
       supabase

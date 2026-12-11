@@ -338,56 +338,61 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
 
 // ─── Bandeau totaux ───────────────────────────────────────────────────────────
 
-function StatCard({ label, valueEl, sub, subColor, alertBg }) {
+// Une seule bande, peu haute : le tableau est l'essentiel de la page et
+// doit garder la place (demande de l'agence). Chiffres sur une ligne, les
+// paramètres de l'affaire au bout ; l'alerte des aléas colore leur chiffre
+// au lieu d'ajouter une rangée.
+function Chiffre({ label, valeur, sous, couleur, alerte, title }) {
   return (
-    <div style={{ flex: 1, backgroundColor: alertBg ?? '#FAF7F2', borderRadius: 2, padding: '12px 14px', minWidth: 0 }}>
-      <p style={{ fontSize: 10, fontWeight: 500, color: '#9C9591', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 4 }}>
-        {label}
-      </p>
-      {valueEl}
-      {sub && <p style={{ fontSize: 11, color: subColor ?? '#9C9591', marginTop: 2 }}>{sub}</p>}
+    <div title={title} style={{
+      display: 'flex', alignItems: 'baseline', gap: 5, padding: '3px 6px', whiteSpace: 'nowrap',
+      backgroundColor: alerte ? '#FEF3C7' : 'transparent', borderRadius: 2,
+    }}>
+      {alerte && <AlertTriangle size={12} style={{ color: '#92400E', alignSelf: 'center' }} />}
+      <span style={{ fontSize: 10, fontWeight: 500, color: alerte ? '#92400E' : '#9C9591', letterSpacing: '0.05em', textTransform: 'uppercase' }}>{label}</span>
+      <span style={{ fontSize: 13, fontWeight: 600, color: alerte ? '#92400E' : couleur ?? '#1F1B17' }}>{valeur}</span>
+      {sous && <span style={{ fontSize: 11, color: alerte ? '#92400E' : '#9C9591' }}>{sous}</span>}
     </div>
   )
 }
 
-function Bandeau({ totaux, affaire }) {
+function Bandeau({ totaux, affaire, tva, onModifier }) {
   const { marches_base_ht, total_aleas_ht, total_adaptation_ht, total_mo_ht, total_general_ht, total_general_ttc, delta_pct, alea_budget_pct } = totaux
   const seuilPct = affaire?.seuil_aleas_pct ?? 5
-  const aleaAlert = alea_budget_pct > seuilPct
+  const aleaAlert = alea_budget_pct > seuilPct && marches_base_ht > 0
+  const signe = (v) => (v ? `${v > 0 ? '+' : ''}${euro(v)} HT` : '—')
+  const separateur = <span style={{ width: 0.5, alignSelf: 'stretch', backgroundColor: 'rgba(0,0,0,0.10)', margin: '2px 0' }} />
 
   return (
-    <div style={{ backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.08)', padding: '14px 20px', flexShrink: 0 }}>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <StatCard
-          label="Marchés base"
-          valueEl={<p style={{ fontSize: 17, fontWeight: 500, color: '#1F1B17' }}>{euro(marches_base_ht) ?? '—'} HT</p>}
-        />
-        <StatCard
-          label="Aléas chantier"
-          alertBg={aleaAlert ? '#FEF3C7' : undefined}
-          valueEl={<p style={{ fontSize: 17, fontWeight: 500, color: aleaAlert ? '#92400E' : '#E8602C' }}>{total_aleas_ht ? `+${euro(total_aleas_ht)} HT` : '—'}</p>}
-          sub={marches_base_ht > 0 ? `${alea_budget_pct.toFixed(1)} % / ${seuilPct} % contractuels` : null}
-          subColor={aleaAlert ? '#92400E' : undefined}
-        />
-        <StatCard
-          label="Adapt. / Err. MOE"
-          valueEl={<p style={{ fontSize: 17, fontWeight: 500, color: montantColor(total_adaptation_ht, 'adaptation_moe') }}>{total_adaptation_ht ? (total_adaptation_ht > 0 ? '+' : '') + euro(total_adaptation_ht) + ' HT' : '—'}</p>}
-        />
-        <StatCard
-          label="Demandes MO"
-          valueEl={<p style={{ fontSize: 17, fontWeight: 500, color: '#1B3A5C' }}>{total_mo_ht ? (total_mo_ht > 0 ? '+' : '') + euro(total_mo_ht) + ' HT' : '—'}</p>}
-        />
-        <StatCard
-          label="Total chantier"
-          valueEl={
-            <>
-              <p style={{ fontSize: 17, fontWeight: 500, color: colorDelta(delta_pct) }}>{euro(total_general_ht) ?? '—'} HT</p>
-              <p style={{ fontSize: 12, color: '#9C9591', marginTop: 1 }}>{euro(total_general_ttc)} TTC</p>
-            </>
-          }
-          sub={marches_base_ht > 0 ? pct(delta_pct) : null}
-          subColor={colorDelta(delta_pct)}
-        />
+    <div style={{
+      display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 4, rowGap: 2,
+      backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.08)', padding: '5px 12px', flexShrink: 0,
+    }}>
+      <Chiffre label="Marchés" valeur={`${euro(marches_base_ht) ?? '—'} HT`} />
+      {separateur}
+      <Chiffre label="Aléas" valeur={signe(total_aleas_ht)} couleur="#E8602C" alerte={aleaAlert}
+        sous={marches_base_ht > 0 ? `${alea_budget_pct.toFixed(1).replace('.', ',')} % / ${seuilPct} %` : null}
+        title={aleaAlert
+          ? `Les aléas dépassent le seuil contractuel de ${seuilPct} % : un avenant au contrat peut être nécessaire.`
+          : `Seuil contractuel des aléas : ${seuilPct} %`} />
+      {separateur}
+      <Chiffre label="Adapt. MOE" valeur={signe(total_adaptation_ht)} couleur={montantColor(total_adaptation_ht, 'adaptation_moe')} />
+      {separateur}
+      <Chiffre label="Dem. MO" valeur={signe(total_mo_ht)} couleur="#1B3A5C" />
+      {separateur}
+      <Chiffre label="Total" valeur={`${euro(total_general_ht) ?? '—'} HT`} couleur={colorDelta(delta_pct)}
+        sous={[`${euro(total_general_ttc) ?? '—'} TTC`, marches_base_ht > 0 ? pct(delta_pct) : null].filter(Boolean).join(' · ')} />
+      <div style={{ flex: 1 }} />
+      <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#9C9591', whiteSpace: 'nowrap', padding: '3px 8px' }}>
+        {/* Le seuil des aléas est rappelé dans leur chiffre (« 2,0 % / 5 % ») */}
+        <span title="TVA de l’affaire, appliquée aux lots qui n’ont pas leur propre taux">TVA <b style={{ color: '#1F1B17', fontWeight: 500 }}>{libelleTva(tva)}</b></span>
+        {/* Paramètres = champs de la fiche : responsable ou administrateur */}
+        {onModifier && (
+          <button type="button" onClick={onModifier}
+            style={{ fontSize: 11, color: 'var(--jga-orange)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, minHeight: 0 }}>
+            Modifier
+          </button>
+        )}
       </div>
     </div>
   )
@@ -399,7 +404,7 @@ const TH = { fontSize: 10, fontWeight: 500, color: '#9C9591', letterSpacing: '0.
 
 function TableHeader({ tva }) {
   return (
-    <div style={{ display: 'flex', gap: 4, padding: '8px 14px', backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
+    <div style={{ display: 'flex', gap: 4, padding: '6px 20px', backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
       <div style={{ flex: C.des, ...TH }}>Lot / Désignation</div>
       <div style={{ flex: C.ent, ...TH }}>Entreprise</div>
       <div style={{ flex: C.ale, textAlign: 'right', ...TH }}>Aléas</div>
@@ -683,7 +688,7 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut 
             style={{
               fontSize: 12, color: '#1F1B17', whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.4,
               background: 'none', border: 'none', padding: 0, minHeight: 0, cursor: 'pointer', textAlign: 'left',
-              textDecoration: isRefuse ? 'line-through' : 'none', font: 'inherit', minWidth: 0,
+              textDecoration: isRefuse ? 'line-through' : 'none', fontFamily: 'inherit', minWidth: 0,
             }}>
             {ligne.intitule}
           </button>
@@ -913,7 +918,6 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   }, { replace: true })
 
   const tva = affaire?.taux_tva ?? 1.20
-  const seuilPct = affaire?.seuil_aleas_pct ?? 5
 
   const handleAdd = (lotId) => {
     setEditingLigne(null)
@@ -1039,8 +1043,6 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
     )
   }
 
-  const aleaAlert = (totaux.alea_budget_pct ?? 0) > seuilPct && (totaux.marches_base_ht ?? 0) > 0
-
   const nbLignes = lots.reduce((n, l) => n + l.lignes.length, 0)
   const nbSituations = suivi.colonnes.length
   const dgdRecus = suivi.lignes.filter(l => l.dgd_ht !== null).length
@@ -1085,88 +1087,46 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           <p style={{ fontSize: 11, color: '#9C9591' }}>MO : {affaire?.moa_nom} · Exporté le {new Date().toLocaleDateString('fr-FR')}</p>
         </div>
 
-        {/* Bandeau totaux */}
-        <Bandeau totaux={totaux} affaire={affaire} />
+        {/* Chiffres clés et paramètres, sur une bande */}
+        <Bandeau totaux={totaux} affaire={affaire} tva={tva}
+          onModifier={!lectureSeule && peutModifierFiche ? () => setEditAffaireOpen(true) : null} />
 
-        {/* Bandeau paramètres */}
+        {/* Onglets à gauche, actions à droite : une seule rangée */}
         <div className="no-print" style={{
-          backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.08)',
-          padding: '8px 20px', display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
+          display: 'flex', alignItems: 'flex-end', flexWrap: 'wrap', columnGap: 12, padding: '0 20px',
+          backgroundColor: 'white', borderBottom: '1px solid var(--affaire-accent, #2A8A4E)', flexShrink: 0,
         }}>
-          <span style={{ fontSize: 11, color: '#9C9591' }}>Paramètres de l'affaire :</span>
-          <span style={{ fontSize: 11, color: '#9C9591' }}>TVA par défaut :</span>
-          <span style={{ fontSize: 11, fontWeight: 500, color: '#1F1B17' }}>{formatTvaPct(tva)}</span>
-          <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.2)', margin: '0 4px' }}>·</span>
-          <span style={{ fontSize: 11, color: '#9C9591' }}>Seuil aléas contractuels :</span>
-          <span style={{ fontSize: 11, fontWeight: 500, color: '#1F1B17' }}>{seuilPct} %</span>
-          <div style={{ flex: 1 }} />
-          {/* Paramètres = champs de la fiche : responsable ou administrateur */}
-          {!lectureSeule && peutModifierFiche && <button
-            onClick={() => setEditAffaireOpen(true)}
-            style={{ fontSize: 11, color: 'var(--jga-orange)', background: 'none', border: 'none', cursor: 'pointer' }}
-          >
-            Modifier →
-          </button>}
-        </div>
-
-        {/* Alerte aléas */}
-        {aleaAlert && (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10,
-            padding: '10px 20px', backgroundColor: '#FEF3C7',
-            borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0,
-          }}>
-            <AlertTriangle size={14} style={{ color: '#92400E', flexShrink: 0 }} />
-            <p style={{ fontSize: 12, color: '#92400E' }}>
-              Les aléas chantier dépassent le seuil contractuel de {seuilPct} % (actuellement {totaux.alea_budget_pct?.toFixed(1)} %). Un avenant au contrat peut être nécessaire.
-            </p>
-          </div>
-        )}
-
-        {/* Onglets : trois grandes cartes, chacune avec son résumé */}
-        <div className="no-print" role="tablist" style={{
-          display: 'flex', gap: 8, padding: '12px 20px 0', backgroundColor: 'white',
-          borderBottom: '1px solid var(--affaire-accent, #2A8A4E)', flexShrink: 0,
-        }}>
-          {ongletsResumes.map(({ id, libelle, resume }) => {
-            const actif = onglet === id
-            return (
-              <button key={id} type="button" role="tab" aria-selected={actif} onClick={() => changerOnglet(id)}
-                style={{
-                  flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2,
-                  padding: '10px 16px 9px', cursor: 'pointer', textAlign: 'left', marginBottom: -1,
-                  borderRadius: '3px 3px 0 0',
-                  border: actif ? '1px solid var(--affaire-accent, #2A8A4E)' : '0.5px solid rgba(0,0,0,0.10)',
-                  borderTop: actif ? '3px solid var(--affaire-accent, #2A8A4E)' : '0.5px solid rgba(0,0,0,0.10)',
-                  borderBottom: actif ? '1px solid #FAF7F2' : '1px solid var(--affaire-accent, #2A8A4E)',
-                  backgroundColor: actif ? '#FAF7F2' : 'white',
-                }}>
-                <span style={{ fontSize: 14, fontWeight: 600, color: actif ? 'var(--affaire-accent, #2A8A4E)' : '#5E5854' }}>{libelle}</span>
-                <span style={{ fontSize: 11, color: '#9C9591', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{resume}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Barre d'actions + filtres */}
-        <div className="no-print" style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '10px 20px', backgroundColor: '#FAF7F2', flexShrink: 0, gap: 12,
-        }}>
-          {/* Filtre par statut */}
-          <div style={{ visibility: onglet === 'marches' ? 'visible' : 'hidden' }}>
-            <BoutonFiltre filtre={filter} onChange={setFilter} />
+          <div role="tablist" style={{ display: 'flex', gap: 4, paddingTop: 6 }}>
+            {ongletsResumes.map(({ id, libelle, resume }) => {
+              const actif = onglet === id
+              return (
+                <button key={id} type="button" role="tab" aria-selected={actif} onClick={() => changerOnglet(id)}
+                  title={resume}
+                  style={{
+                    padding: '6px 14px', cursor: 'pointer', marginBottom: -1, whiteSpace: 'nowrap', minHeight: 0,
+                    borderRadius: '3px 3px 0 0', fontSize: 13, fontWeight: 600,
+                    color: actif ? 'var(--affaire-accent, #2A8A4E)' : '#5E5854',
+                    border: actif ? '1px solid var(--affaire-accent, #2A8A4E)' : '0.5px solid rgba(0,0,0,0.10)',
+                    borderTop: actif ? '3px solid var(--affaire-accent, #2A8A4E)' : '0.5px solid rgba(0,0,0,0.10)',
+                    borderBottom: actif ? '1px solid #FAF7F2' : '1px solid var(--affaire-accent, #2A8A4E)',
+                    backgroundColor: actif ? '#FAF7F2' : '#FBFAF8',
+                  }}>
+                  {libelle}
+                </button>
+              )
+            })}
           </div>
 
           {/* Actions */}
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', marginLeft: 'auto', padding: '5px 0' }}>
+            {onglet === 'marches' && <BoutonFiltre filtre={filter} onChange={setFilter} />}
             {/* L'export reste ; ajouter une ligne ou une fiche, non */}
             <button
               onClick={() => setExportPdfOuvert(true)}
               title="Choisir les onglets, le format et les informations, avec un aperçu"
               style={{
                 display: 'flex', alignItems: 'center', gap: 5,
-                padding: '6px 12px', borderRadius: 2,
+                padding: '5px 10px', borderRadius: 2, minHeight: 0,
                 border: '0.5px solid rgba(0,0,0,0.12)', backgroundColor: 'white',
                 color: '#5E5854', fontSize: 12, cursor: 'pointer',
               }}
@@ -1179,7 +1139,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
               title="Tableau au format de l'agence, à envoyer au maître d'ouvrage"
               style={{
                 display: 'flex', alignItems: 'center', gap: 5,
-                padding: '6px 12px', borderRadius: 2,
+                padding: '5px 10px', borderRadius: 2, minHeight: 0,
                 border: '0.5px solid rgba(0,0,0,0.12)', backgroundColor: 'white',
                 color: '#5E5854', fontSize: 12, cursor: 'pointer', opacity: lotsReels.length === 0 ? 0.5 : 1,
               }}
@@ -1191,7 +1151,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
               onClick={() => handleAdd(null)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 5,
-                padding: '6px 12px', borderRadius: 2,
+                padding: '5px 10px', borderRadius: 2, minHeight: 0,
                 border: '0.5px solid rgba(42,138,78,0.5)', backgroundColor: 'white',
                 color: '#2A8A4E', fontSize: 12, fontWeight: 500, cursor: 'pointer',
               }}
@@ -1204,7 +1164,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
               title={lotsReels.length === 0 ? 'Configurez d’abord les lots dans Entreprises & Lots' : undefined}
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
-                padding: '6px 14px', borderRadius: 2,
+                padding: '5px 12px', borderRadius: 2, minHeight: 0,
                 border: 'none', backgroundColor: '#E8602C',
                 color: 'white', fontSize: 12, fontWeight: 500,
                 cursor: lotsReels.length === 0 ? 'default' : 'pointer', opacity: lotsReels.length === 0 ? 0.5 : 1,

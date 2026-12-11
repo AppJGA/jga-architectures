@@ -1630,6 +1630,10 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   la liste se recentre sur le lot (`montrerLot`, la ligne si le lot dépasse
   l'écran) ; `useSuiviFinancier` ne repasse plus en chargement à chaque
   relecture (la roue remplaçait le module et la liste repartait en haut).
+  **Le tableau garde la hauteur** (demande de l'agence) : chiffres clés et
+  TVA sur une seule bande (`Bandeau` / `Chiffre`, l'alerte des aléas colore
+  leur chiffre au lieu d'ajouter une rangée, le seuil y est rappelé), puis
+  onglets et actions sur une seule rangée. Ne pas y rajouter de rangée.
 - **Situations** (`OngletSituations.jsx`) : une colonne par situation
   (`situations`, numéro unique par affaire, date facultative), **ajoutée
   une à une** — jamais de colonnes vides d'avance (demande de l'agence).

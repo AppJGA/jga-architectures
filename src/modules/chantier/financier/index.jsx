@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Pencil, Trash2, Printer, X, AlertTriangle, FileSpreadsheet } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -17,6 +17,7 @@ import { libelleTva } from './situationsLogique'
 import { OngletSituations } from './OngletSituations'
 import { OngletFinChantier } from './OngletFinChantier'
 import { exporterSuiviFinancierExcel } from './exportFinancierExcel'
+import { ExportFinancierModal } from './ExportFinancierModal'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -696,6 +697,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const [editingLigne, setEditingLigne] = useState(null)
   const [defaultLotId, setDefaultLotId] = useState(null)
   const [editAffaireOpen, setEditAffaireOpen] = useState(false)
+  const [exportPdfOuvert, setExportPdfOuvert] = useState(false)
   // Fiche ouverte : son id, 'nouvelle', ou celle demandée par l'adresse
   // (?ftm=… depuis une remarque de CR ou une réserve d'OPR). L'adresse est lue
   // à chaque rendu : la fiche n'est connue qu'une fois les FTM chargées.
@@ -745,8 +747,9 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
     setModalOpen(false)
   }
 
-  const handlePrint = () => window.print()
   const exporterExcel = () => exporterSuiviFinancierExcel({ affaire, tableau, suivi })
+  // Stable : la fenêtre s'abonne à Échap avec elle
+  const fermerExportPdf = useCallback(() => setExportPdfOuvert(false), [])
 
   const handleSaveAffaire = async (data) => {
     await supabase.from('affaires').update(data).eq('id', affaireId)
@@ -896,7 +899,8 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           <div style={{ display: 'flex', gap: 8 }}>
             {/* L'export reste ; ajouter une ligne ou une fiche, non */}
             <button
-              onClick={handlePrint}
+              onClick={() => setExportPdfOuvert(true)}
+              title="Choisir les onglets, le format et les informations, avec un aperçu"
               style={{
                 display: 'flex', alignItems: 'center', gap: 5,
                 padding: '6px 12px', borderRadius: 2,
@@ -904,7 +908,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
                 color: '#5E5854', fontSize: 12, cursor: 'pointer',
               }}
             >
-              <Printer size={13} /> Imprimer
+              <FileDown size={13} /> Export PDF
             </button>
             <button
               onClick={exporterExcel}
@@ -1012,6 +1016,16 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           tva={tva}
         />
       )}
+
+      <ExportFinancierModal
+        open={exportPdfOuvert}
+        onClose={fermerExportPdf}
+        affaire={affaire}
+        tableau={tableau}
+        suivi={suivi}
+        situationsDisponibles={situationsDisponibles}
+        onExportExcel={lotsReels.length > 0 ? () => { exporterExcel(); fermerExportPdf() } : undefined}
+      />
 
       {editAffaireOpen && affaire && (
         <AffaireFormModal

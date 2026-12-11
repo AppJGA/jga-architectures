@@ -1,0 +1,140 @@
+// Export PDF du suivi financier du chantier : onglets cochés, une feuille ou
+// une par onglet, informations affichées, échappement. Données inventées.
+
+import assert from 'node:assert/strict'
+import { test, describe } from 'node:test'
+
+import { buildTableau } from '../src/modules/chantier/financier/tableauLogique.js'
+import { suiviSituations } from '../src/modules/chantier/financier/situationsLogique.js'
+import {
+  htmlSuiviFinancier, htmlApercuFinancier, ongletsRetenus, OPTIONS_DEFAUT,
+} from '../src/modules/chantier/financier/exportFinancierPdf.js'
+
+const LOTS = [
+  { id: 'L1', numero: 1, nom: 'Démolition', ordre: 0, lot_entreprises: [{ id: 'LE1', montant_marche_ht: 10000, taux_tva: 1.1, garantie: 'retenue', retenue_pct: 5, entreprises: { raison_sociale: 'Entreprise <A>' } }] },
+  { id: 'L2', numero: 2, nom: 'Gros œuvre', ordre: 1, lot_entreprises: [{ id: 'LE2', montant_marche_ht: 100000, garantie: 'caution', dgd_montant_ht: 101000, dgd_recu_le: '2026-11-03', entreprises: { raison_sociale: 'Entreprise B' } }] },
+]
+const LIGNES = [
+  { id: 'a', lot_id: 'L1', categorie: 'aleas', statut: 'devis_valide', montant_ht: 1000, ordre: 0, intitule: 'Désamiantage complémentaire', reference: 'D-12', date_devis: '2026-09-30', numero_avenant: '1', commentaire: 'Validé en réunion' },
+  { id: 'b', lot_id: 'L1', categorie: 'demande_mo', statut: 'refuse', montant_ht: 500, ordre: 1, intitule: 'Option refusée' },
+]
+const SOUS_TRAITANTS = [{ id: 'st1', lot_id: 'L2', nom: 'Sous-traitant C', montant_ht: 20000, ordre: 0 }]
+const SITUATIONS = [{ id: 'S1', numero: 1, date: '2026-10-31' }, { id: 'S2', numero: 2 }]
+const CASES = [
+  { situation_id: 'S1', lot_id: 'L1', montant_ht: 6000 },
+  { situation_id: 'S2', lot_id: 'L1', montant_ht: 2000, sans_retenue: true },
+  { situation_id: 'S1', lot_id: 'L2', montant_ht: 50000 },
+]
+
+const tableau = buildTableau(LOTS, LIGNES, [], 1.2, SOUS_TRAITANTS)
+const suivi = suiviSituations(tableau.lots, SITUATIONS, CASES, { avancements: [{ lot_id: 'L1', realise: 40 }] })
+const BASE = {
+  affaire: { nom: 'Maison & jardin', code_affaire: '2599-TST', moa_nom: 'Commune' },
+  tableau, suivi, largeurMm: 420, hauteurMm: 297, origine: 'https://exemple.fr', dateEdition: '2026-12-11',
+}
+const tous = { marches: true, situations: true, fin: true }
+const nbFeuilles = (html) => (html.match(/class="feuille"/g) ?? []).length
+
+describe('onglets', () => {
+  test('dans l’ordre de l’écran, situations et fin seulement avec la migration', () => {
+    assert.deepEqual(ongletsRetenus({ fin: true, marches: true }), ['marches', 'fin'])
+    assert.deepEqual(ongletsRetenus(tous, { situationsDisponibles: false }), ['marches'])
+    assert.deepEqual(ongletsRetenus({}), [])
+  })
+
+  test('une feuille par onglet coché, ou une seule pour tout', () => {
+    assert.equal(nbFeuilles(htmlSuiviFinancier({ ...BASE, onglets: tous })), 3)
+    assert.equal(nbFeuilles(htmlSuiviFinancier({ ...BASE, onglets: tous, uneFeuille: true })), 1)
+    assert.equal(nbFeuilles(htmlSuiviFinancier({ ...BASE, onglets: { situations: true } })), 1)
+    assert.equal(nbFeuilles(htmlSuiviFinancier({ ...BASE, onglets: {} })), 0)
+  })
+
+  test('un onglet décoché n’apparaît pas', () => {
+    const html = htmlSuiviFinancier({ ...BASE, onglets: { marches: true, fin: true } })
+    assert.match(html, /Marchés et travaux supplémentaires/)
+    assert.match(html, /Fin de chantier/)
+    assert.doesNotMatch(html, /Situations de travaux/)
+  })
+})
+
+describe('contenu', () => {
+  test('format de la page et en-tête de l’affaire', () => {
+    const html = htmlSuiviFinancier({ ...BASE, onglets: tous, largeurMm: 297, hauteurMm: 210 })
+    assert.match(html, /@page \{ size: 297mm 210mm; margin: 10mm; \}/)
+    assert.match(html, /Situation au 11\/12\/2026/)
+    assert.match(html, /Référence : 2599-TST/)
+    assert.match(html, /https:\/\/exemple\.fr\/Logo_JGA_Archi\.jpg/)
+  })
+
+  test('textes saisis échappés, HTML libre nettoyé', () => {
+    const html = htmlSuiviFinancier({ ...BASE, onglets: tous, texteEntete: '<p>Arrêté <b>au 30</b><script>x()</script></p>' })
+    assert.match(html, /Maison &amp; jardin/)
+    assert.match(html, /Entreprise &lt;A&gt;/)
+    assert.match(html, /<b>au 30<\/b>/)
+    assert.doesNotMatch(html, /x\(\)/)
+  })
+
+  test('situations : une colonne par situation, retenue et avancement', () => {
+    const html = htmlSuiviFinancier({ ...BASE, onglets: { situations: true } })
+    assert.match(html, /Situation n°01<span class="ttc">31\/10\/2026/)
+    assert.match(html, /Situation n°02/)
+    assert.match(html, /sans retenue/)
+    assert.match(html, /Avancement planning/)
+    assert.match(html, /Retenue prélevée/)
+  })
+
+  test('fin de chantier : DGD, date de réception et solde', () => {
+    const html = htmlSuiviFinancier({ ...BASE, onglets: { fin: true } })
+    assert.match(html, /03\/11\/2026/)
+    assert.match(html, /DGD HT/)
+    assert.match(html, /Caution bancaire/)
+  })
+})
+
+describe('informations affichées', () => {
+  const marches = (options) => htmlSuiviFinancier({ ...BASE, onglets: { marches: true }, options })
+
+  test('par défaut, tout est montré', () => {
+    const html = marches(OPTIONS_DEFAUT)
+    assert.match(html, /class="cartes"/)
+    assert.match(html, /Total TTC/)
+    assert.match(html, /Désamiantage complémentaire/)
+    assert.match(html, /Option refusée/)
+    assert.match(html, /Av\. n°1 · Devis D-12 du 30\/09\/2026/)
+    assert.match(html, /Validé en réunion/)
+    assert.match(html, /Sous-traitant C/)
+  })
+
+  test('chaque case retire ce qu’elle désigne', () => {
+    const html = marches({ chiffresCles: false, ttc: false, refuses: false, references: false, sousTraitants: false })
+    assert.doesNotMatch(html, /class="cartes"/)
+    assert.doesNotMatch(html, /Total TTC/)
+    assert.doesNotMatch(html, /Option refusée/)
+    assert.doesNotMatch(html, /Devis D-12/)
+    assert.doesNotMatch(html, /Sous-traitant C/)
+    assert.match(html, /Désamiantage complémentaire/)
+  })
+
+  test('sans le détail, une ligne par lot et ses totaux', () => {
+    const html = marches({ detailLignes: false })
+    assert.doesNotMatch(html, /Désamiantage complémentaire/)
+    assert.match(html, /Avec travaux supplémentaires/)
+  })
+
+  test('situations sans avancement ni retenue', () => {
+    const html = htmlSuiviFinancier({ ...BASE, onglets: { situations: true }, options: { avancement: false, retenue: false } })
+    assert.doesNotMatch(html, /Avancement planning/)
+    assert.doesNotMatch(html, /Retenue prélevée/)
+    assert.doesNotMatch(html, /sans retenue/)
+  })
+})
+
+describe('impression et aperçu', () => {
+  test('l’aperçu envoie sa mesure au lieu d’imprimer', () => {
+    const apercu = htmlApercuFinancier({ ...BASE, onglets: tous })
+    assert.match(apercu, /postMessage\(\{ apercuPlanning: true/)
+    assert.doesNotMatch(apercu, /window\.print/)
+    const impression = htmlSuiviFinancier({ ...BASE, onglets: tous })
+    assert.match(impression, /window\.print/)
+  })
+})

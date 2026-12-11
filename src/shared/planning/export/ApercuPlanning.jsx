@@ -14,7 +14,7 @@ import { PX_PAR_MM, libelleApercu } from './apercuPlanningLogique'
 
 const ATTENTE_MS = 450
 
-export function ApercuPlanning({ parametres, construire, valide = true }) {
+export function ApercuPlanning({ parametres, construire, valide = true, messageInvalide = 'Période invalide : rien à montrer.' }) {
   // Page et format vont ensemble : pendant l'attente, l'ancienne page garde
   // son ancien format
   const [page, setPage] = useState(null)
@@ -63,7 +63,7 @@ export function ApercuPlanning({ parametres, construire, valide = true }) {
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', backgroundColor: '#EEEBE7', padding: 12 }}>
         {!valide ? (
-          <p style={{ fontSize: 12, color: '#9C9591', textAlign: 'center', margin: '40px 0' }}>Période invalide : rien à montrer.</p>
+          <p style={{ fontSize: 12, color: '#9C9591', textAlign: 'center', margin: '40px 0' }}>{messageInvalide}</p>
         ) : page ? (
           <Feuilles page={page} pali={enCours} onMesure={setMesure} />
         ) : (

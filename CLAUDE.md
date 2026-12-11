@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 1979 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
+npm test         # 1991 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -1647,6 +1647,21 @@ groupes Identité / Financier / Sous-traitant / Travaux supplémentaires /
 Situations / DGD, une ligne par travail supplémentaire, puis la ligne des
 TTC et celle de la retenue par situation. Sans la 086, les deux nouveaux
 onglets le disent et le reste marche comme avant.
+
+**Export PDF** (bouton « Export PDF », `ExportFinancierModal.jsx`, page
+fabriquée par `exportFinancierPdf.js`, testé dans
+`tests/financier-pdf.test.js`) : même fenêtre que les plannings (aperçu
+`ApercuPlanning`, textes `SectionTextesPdf` mémorisés sous `financier`).
+Onglets cochés (situations et fin grisés sans la 086), **une seule feuille
+ou une feuille par onglet**, format A4 à A1 ou sur mesure, informations
+affichées (`OPTIONS_PDF` : chiffres clés, TTC, détail des travaux,
+refusés, devis / avenants / commentaires, sous-traitants, avancement,
+retenue) ; réglages retenus par affaire (`jga.financier-export.<affaire>`).
+**Un tableau n'est jamais coupé** : chaque feuille est réduite à
+l'échelle jusqu'à tenir entière (dichotomie sur le `zoom`, mesures sans
+zoom, puis contrôle après coup des pixels d'arrondi). Vérifié au Chrome
+sans écran (13 lots, 6 situations) : A4 portrait à 44 %, nombre de pages
+imprimées = nombre de feuilles.
 
 ## Fiches de travaux modificatifs (FTM)
 

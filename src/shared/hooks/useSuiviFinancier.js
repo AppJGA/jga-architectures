@@ -4,6 +4,9 @@ import { buildTableau } from '../../modules/chantier/financier/tableauLogique'
 import { suiviSituations } from '../../modules/chantier/financier/situationsLogique'
 import { avancementParLot } from '../../modules/chantier/comptes-rendus/avancementLogique'
 import { ecrireAvecReplis } from '../repliColonnes'
+import { BUCKET_DEVIS, cheminDevis, refusDevis, erreurSans088 } from '../../modules/chantier/financier/devisLogique'
+
+const MESSAGE_SANS_088 = 'Pour joindre un devis, la base doit recevoir la migration 088.'
 
 // Table ou colonne absente : migration 086 pas encore passée
 const absente = (error) => ['42P01', 'PGRST205', 'PGRST204', '42703'].includes(error?.code)
@@ -88,10 +91,14 @@ export function useSuiviFinancier(affaireId, affaire) {
   // si la base ne les a pas encore
   const ecrireLigne = (requete, donnees) => ecrireAvecReplis(requete, donnees, [[erreur086, sans086]])
 
+  // Rend l'identifiant de la ligne créée : un devis choisi dans la fenêtre
+  // s'y attache juste après
   const addLigne = async (data) => {
-    const { error: err } = await ecrireLigne((d) => supabase.from('lignes_financieres').insert(d), { ...data, affaire_id: affaireId })
+    const { data: creee, error: err } = await ecrireLigne(
+      (d) => supabase.from('lignes_financieres').insert(d).select('id').single(),
+      { ...data, affaire_id: affaireId })
     if (!err) await fetch()
-    return { error: err }
+    return { error: err, id: creee?.id ?? null }
   }
 
   const updateLigne = async (id, data) => {
@@ -100,10 +107,55 @@ export function useSuiviFinancier(affaireId, affaire) {
     return { error: err }
   }
 
+  // Le fichier du devis part après la ligne (un échec le laisse à « Nettoyer
+  // le stockage », qui le retrouve par `fichiers_orphelins`)
   const deleteLigne = async (id) => {
+    const chemin = brut?.lignesData.find(l => l.id === id)?.devis_chemin
     const { error: err } = await supabase.from('lignes_financieres').delete().eq('id', id)
+    if (!err && chemin) await supabase.storage.from(BUCKET_DEVIS).remove([chemin])
     if (!err) await fetch()
     return { error: err }
+  }
+
+  // ── Devis en PDF (migration 088) ───────────────────────────────────────────
+  // Fichier d'abord, ligne ensuite : une ligne ne désigne jamais un fichier
+  // absent. L'ancien fichier n'est retiré qu'une fois la ligne à jour.
+  const joindreDevis = async (ligneId, fichier) => {
+    const refus = refusDevis(fichier)
+    if (refus) return { error: { message: refus } }
+    const ancien = brut?.lignesData.find(l => l.id === ligneId)?.devis_chemin ?? null
+    const chemin = cheminDevis(affaireId, ligneId, fichier.name)
+    const { error: errDepot } = await supabase.storage.from(BUCKET_DEVIS)
+      .upload(chemin, fichier, { contentType: 'application/pdf', upsert: false })
+    if (errDepot) return { error: erreurSans088(errDepot) ? { message: MESSAGE_SANS_088 } : errDepot }
+    // Compter la ligne : un refus RLS ne rend pas d'erreur
+    const { data, error: errLigne } = await supabase.from('lignes_financieres')
+      .update({ devis_chemin: chemin, devis_nom: fichier.name }).eq('id', ligneId).select('id')
+    if (errLigne || !data?.length) {
+      await supabase.storage.from(BUCKET_DEVIS).remove([chemin])
+      if (errLigne && erreurSans088(errLigne)) return { error: { message: MESSAGE_SANS_088 } }
+      return { error: errLigne ?? { message: 'Enregistrement refusé.' } }
+    }
+    if (ancien && ancien !== chemin) await supabase.storage.from(BUCKET_DEVIS).remove([ancien])
+    await fetch()
+    return { error: null }
+  }
+
+  const retirerDevis = async (ligneId) => {
+    const chemin = brut?.lignesData.find(l => l.id === ligneId)?.devis_chemin
+    const { data, error: err } = await supabase.from('lignes_financieres')
+      .update({ devis_chemin: null, devis_nom: null }).eq('id', ligneId).select('id')
+    if (err || !data?.length) return { error: err ?? { message: 'Modification refusée.' } }
+    if (chemin) await supabase.storage.from(BUCKET_DEVIS).remove([chemin])
+    await fetch()
+    return { error: null }
+  }
+
+  // Le PDF lui-même, pour l'aperçu : téléchargé à chaque ouverture, jamais gardé
+  const lireDevis = async (chemin) => {
+    const { data, error: err } = await supabase.storage.from(BUCKET_DEVIS).download(chemin)
+    if (err) throw new Error(err.message ?? 'Lecture du devis impossible.')
+    return data
   }
 
   // ── Situations ─────────────────────────────────────────────────────────────
@@ -154,7 +206,7 @@ export function useSuiviFinancier(affaireId, affaire) {
   return {
     tableau, suivi, loading, error,
     situationsDisponibles: !!brut?.disponible,
-    addLigne, updateLigne, deleteLigne,
+    addLigne, updateLigne, deleteLigne, joindreDevis, retirerDevis, lireDevis,
     ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche,
     refetch: fetch,
   }

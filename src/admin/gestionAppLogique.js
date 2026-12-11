@@ -23,6 +23,7 @@ const SORTES = [
   { sorte: 'audio', libelle: 'Audio en attente de transcription', buckets: ['audio-temporaire'] },
   { sorte: 'couvertures', libelle: 'Photos des affaires', buckets: ['affaires-photos'] },
   { sorte: 'etat-des-lieux', libelle: 'États des lieux', buckets: ['edl'] },
+  { sorte: 'devis', libelle: 'Devis des entreprises', buckets: ['devis'] },
 ]
 
 /**

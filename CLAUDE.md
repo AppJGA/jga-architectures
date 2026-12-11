@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 1991 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
+npm test         # 1996 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -192,7 +192,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 87 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 88 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -1670,6 +1670,23 @@ groupes Identité / Financier / Sous-traitant / Travaux supplémentaires /
 Situations / DGD, une ligne par travail supplémentaire, puis la ligne des
 TTC et celle de la retenue par situation. Sans la 086, les deux nouveaux
 onglets le disent et le reste marche comme avant.
+
+**PDF du devis de chaque ligne** (migration 088, `devisLogique.js` testé
+dans `tests/financier-devis.test.js`) : `lignes_financieres.devis_chemin`
+/ `devis_nom`, fichier dans le stockage privé `devis`
+(`<affaire>/devis/<ligne>/<horodatage>-<nom>.pdf`, PDF seulement,
+25 Mo). Sous la désignation, « Joindre le devis » (pointillés) ou
+l'étiquette bleue « Devis » qui ouvre `VisionneuseDevis` : pages rendues
+par pdf.js (`pagesEnImages`, un iframe ne montre qu'une page sur iPad),
+Télécharger, Ouvrir dans un onglet, Remplacer, Retirer (confirmé). La
+fenêtre d'une ligne a aussi sa section « PDF du devis », appliquée à
+l'enregistrement. Ordre des écritures : fichier, puis ligne (fichier
+retiré si la ligne refuse), puis ancien fichier ; supprimer la ligne
+retire son fichier. Les fichiers restés seuls sont comptés par
+`fichiers_orphelins()` (088, « n devis » au nettoyage) et la gestion de
+l'application (sorte « Devis des entreprises »). La 088 rejoue les règles
+restrictives du stockage avec la liste complète, `devis` compris. Sans
+elle, joindre un devis dit de passer la migration.
 
 **Export PDF** (bouton « Export PDF », `ExportFinancierModal.jsx`, page
 fabriquée par `exportFinancierPdf.js`, testé dans

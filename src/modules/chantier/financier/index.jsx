@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -19,6 +19,8 @@ import { OngletSituations } from './OngletSituations'
 import { OngletFinChantier } from './OngletFinChantier'
 import { exporterSuiviFinancierExcel } from './exportFinancierExcel'
 import { ExportFinancierModal } from './ExportFinancierModal'
+import { VisionneuseDevis } from './VisionneuseDevis'
+import { refusDevis } from './devisLogique'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -145,6 +147,12 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
   const [dateDevis, setDateDevis] = useState(editingLigne?.date_devis ?? '')
   const [numeroAvenant, setNumeroAvenant] = useState(editingLigne?.numero_avenant ?? '')
   const [commentaire, setCommentaire] = useState(editingLigne?.commentaire ?? '')
+  // PDF du devis : choisi ici, envoyé une fois la ligne enregistrée
+  const [fichierDevis, setFichierDevis] = useState(null)
+  const [retirerDevis, setRetirerDevis] = useState(false)
+  const [refusFichier, setRefusFichier] = useState(null)
+  const choixDevis = useRef(null)
+  const devisActuel = editingLigne?.devis_chemin && !retirerDevis ? (editingLigne.devis_nom || 'devis.pdf') : null
   const [saving, setSaving] = useState(false)
 
   const computedMontant = () => {
@@ -163,8 +171,14 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
       date_devis: dateDevis || null,
       numero_avenant: String(numeroAvenant).trim() || null,
       commentaire: commentaire.trim() || null,
-    })
+    }, { fichierDevis, retirerDevis })
     setSaving(false)
+  }
+
+  const choisirDevis = (f) => {
+    const refus = refusDevis(f)
+    setRefusFichier(refus)
+    if (!refus) { setFichierDevis(f); setRetirerDevis(false) }
   }
 
   return (
@@ -316,6 +330,49 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
               placeholder="Ex : en attente de validation du maître d'ouvrage"
               style={{ ...INPUT, height: 'auto', padding: '8px 12px', resize: 'none' }}
             />
+          </div>
+
+          {/* PDF du devis de l'entreprise (migration 088) */}
+          <div>
+            <label style={LABEL}>PDF du devis</label>
+            <input ref={choixDevis} type="file" accept="application/pdf,.pdf" style={{ display: 'none' }}
+              onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) choisirDevis(f) }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {(fichierDevis || devisActuel) ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#1B3A5C', minWidth: 0, overflowWrap: 'anywhere' }}>
+                  <FileText size={14} style={{ flexShrink: 0 }} />
+                  {fichierDevis ? fichierDevis.name : devisActuel}
+                  {fichierDevis && <span style={{ fontSize: 11, color: '#9C9591' }}>(envoyé à l’enregistrement)</span>}
+                </span>
+              ) : (
+                <span style={{ fontSize: 12, color: '#9C9591' }}>
+                  {retirerDevis ? 'Le devis sera retiré à l’enregistrement.' : 'Aucun PDF joint.'}
+                </span>
+              )}
+              <button type="button" onClick={() => choixDevis.current?.click()}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 3, border: '0.5px solid #2A8A4E', background: 'transparent', color: '#2A8A4E', fontSize: 11, cursor: 'pointer' }}>
+                <Paperclip size={11} /> {fichierDevis || devisActuel ? 'Remplacer' : 'Joindre le PDF'}
+              </button>
+              {fichierDevis && (
+                <button type="button" onClick={() => setFichierDevis(null)}
+                  style={{ fontSize: 11, color: '#9C9591', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                  Annuler ce choix
+                </button>
+              )}
+              {!fichierDevis && devisActuel && (
+                <button type="button" onClick={() => setRetirerDevis(true)}
+                  style={{ fontSize: 11, color: '#B8412C', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                  Retirer
+                </button>
+              )}
+              {retirerDevis && !fichierDevis && (
+                <button type="button" onClick={() => setRetirerDevis(false)}
+                  style={{ fontSize: 11, color: '#9C9591', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                  Garder le devis
+                </button>
+              )}
+            </div>
+            {refusFichier && <p style={{ fontSize: 11, color: '#B8412C', marginTop: 4 }}>{refusFichier}</p>}
           </div>
         </div>
 
@@ -622,7 +679,48 @@ function BoutonAjouter({ onClick }) {
 
 // ─── Lot section ──────────────────────────────────────────────────────────────
 
-function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut }) {
+// ─── Devis en PDF d'une ligne (migration 088) ────────────────────────────────
+// Joint : « Devis » ouvre l'aperçu. Absent : « Joindre le devis » choisit le
+// PDF (masqué en lecture seule).
+function BoutonDevis({ ligne, onVoir, onJoindre }) {
+  const choix = useRef(null)
+  const [envoi, setEnvoi] = useState(false)
+  const style = {
+    display: 'inline-flex', alignItems: 'center', gap: 4, height: 20, padding: '0 7px',
+    fontSize: 10, fontWeight: 500, whiteSpace: 'nowrap', borderRadius: 3, cursor: 'pointer',
+    flexShrink: 0, minHeight: 0, fontFamily: 'inherit',
+  }
+  if (ligne.devis_chemin) {
+    return (
+      <button type="button" onClick={() => onVoir(ligne)} title={`Voir le devis — ${ligne.devis_nom ?? 'PDF'}`}
+        style={{ ...style, border: '0.5px solid rgba(27,58,92,0.35)', background: 'rgba(27,58,92,0.08)', color: '#1B3A5C' }}>
+        <FileText size={12} /> Devis
+      </button>
+    )
+  }
+  if (!onJoindre) return null
+  return (
+    <>
+      <input ref={choix} type="file" accept="application/pdf,.pdf" style={{ display: 'none' }}
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          setEnvoi(true)
+          await onJoindre(ligne, f)
+          setEnvoi(false)
+        }} />
+      <button type="button" onClick={() => choix.current?.click()} disabled={envoi}
+        title="Joindre le PDF du devis de l’entreprise"
+        className="financier-joindre-devis"
+        style={{ ...style, border: '0.5px dashed rgba(0,0,0,0.25)', background: 'transparent', color: '#9C9591' }}>
+        <Paperclip size={11} /> {envoi ? 'Envoi…' : 'Joindre le devis'}
+      </button>
+    </>
+  )
+}
+
+function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut, onVoirDevis, onJoindreDevis }) {
   const [hovered, setHovered] = useState(false)
   if (filter !== 'all' && ligne.statut !== filter) return null
 
@@ -711,6 +809,7 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut 
             ].filter(Boolean).join(' · ')}
           </span>
         )}
+        <BoutonDevis ligne={ligne} onVoir={onVoirDevis} onJoindre={onJoindreDevis} />
       </div>
       <div style={{ flex: C.ale, textAlign: 'right', fontSize: 12 }}>{montantInCol('aleas')}</div>
       <div style={{ flex: C.ada, textAlign: 'right', fontSize: 12 }}>{montantInCol('adaptation_moe')}</div>
@@ -736,7 +835,7 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut 
   )
 }
 
-function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChangerStatut, affaireId, navigate }) {
+function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChangerStatut, onVoirDevis, onJoindreDevis, affaireId, navigate }) {
   // Marché de base non renseigné : le lot reste une invitation à le saisir,
   // mais ses lignes s'affichent quand même — une FTM rattachée à ce lot
   // comptait dans les totaux sans apparaître nulle part.
@@ -767,7 +866,7 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChanger
           {!lot.sansLot && onAdd && <BoutonAjouter onClick={() => onAdd(lot.id)} />}
         </div>
         {lot.lignes.map(ligne => (
-          <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} />
+          <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
         ))}
       </div>
     )
@@ -817,7 +916,7 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChanger
 
       {/* Lignes supplémentaires */}
       {lot.lignes.map(ligne => (
-        <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} />
+        <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
       ))}
 
       {/* Sous-total */}
@@ -891,6 +990,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const { affaire, loading: affaireLoading } = useAffaire(affaireId)
   const {
     tableau, suivi, situationsDisponibles, loading: tableauLoading, addLigne, updateLigne, deleteLigne, refetch: refetchFinancier,
+    joindreDevis, retirerDevis, lireDevis,
     ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche,
   } = useSuiviFinancier(affaireId, affaire)
   const { lots, totaux } = tableau
@@ -945,12 +1045,37 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
     await deleteLigne(ligne.id)
   }
 
-  const handleSave = async (data) => {
+  // Le devis choisi dans la fenêtre part une fois la ligne enregistrée (une
+  // ligne nouvelle n'a son identifiant qu'à ce moment)
+  const handleSave = async (data, { fichierDevis = null, retirerDevis: retirer = false } = {}) => {
+    setErreurDevis(null)
+    let id = editingLigne?.id ?? null
     if (editingLigne) await updateLigne(editingLigne.id, data)
-    else await addLigne(data)
+    else ({ id } = await addLigne(data))
     setModalOpen(false)
-    montrerLot(data.lot_id, editingLigne?.id)
+    montrerLot(data.lot_id, id)
+    if (id && fichierDevis) {
+      const { error } = await joindreDevis(id, fichierDevis)
+      if (error) setErreurDevis(`Le devis n’a pas été joint : ${error.message ?? error}`)
+    } else if (id && retirer) {
+      const { error } = await retirerDevis(id)
+      if (error) setErreurDevis(`Le devis n’a pas été retiré : ${error.message ?? error}`)
+    }
   }
+
+  // Devis joint depuis la ligne elle-même, et aperçu ouvert : relu dans le
+  // tableau à chaque rendu (un devis remplacé change de chemin)
+  const [erreurDevis, setErreurDevis] = useState(null)
+  const [devisOuvertId, setDevisOuvertId] = useState(null)
+  const ligneDevis = devisOuvertId
+    ? lots.flatMap(l => l.lignes).find(l => l.id === devisOuvertId && l.devis_chemin) ?? null
+    : null
+  const joindreDevisLigne = async (ligne, fichier) => {
+    setErreurDevis(null)
+    const { error } = await joindreDevis(ligne.id, fichier)
+    if (error) setErreurDevis(`Le devis n’a pas été joint : ${error.message ?? error}`)
+  }
+  const fermerDevis = () => setDevisOuvertId(null)
 
   // Après un enregistrement, la liste se recentre sur le lot touché — une
   // ligne ajoutée depuis le bouton du haut peut viser un lot hors de vue.
@@ -1210,6 +1335,15 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
               {erreurStatut}
             </p>
           )}
+          {erreurDevis && (
+            <p role="alert" style={{ margin: 0, padding: '8px 20px', fontSize: 12, color: '#B8412C', backgroundColor: '#FDF2EF', display: 'flex', gap: 10 }}>
+              <span style={{ flex: 1 }}>{erreurDevis}</span>
+              <button type="button" onClick={() => setErreurDevis(null)} aria-label="Fermer le message"
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#B8412C', padding: 0, minHeight: 0 }}>
+                <X size={14} />
+              </button>
+            </p>
+          )}
           <div ref={liste} style={{ flex: 1, overflowY: 'auto', padding: '12px 6px' }}>
             {lots.length === 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: 200, color: '#9C9591' }}>
@@ -1227,6 +1361,8 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
                   onDelete={lectureSeule ? undefined : handleDelete}
                   onOpenFtm={handleOpenFtm}
                   onChangerStatut={lectureSeule ? undefined : changerStatut}
+                  onVoirDevis={(l) => setDevisOuvertId(l.id)}
+                  onJoindreDevis={lectureSeule ? undefined : joindreDevisLigne}
                   affaireId={affaireId}
                   navigate={navigate}
                 />
@@ -1248,6 +1384,17 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           onSave={handleSave}
           onClose={() => setModalOpen(false)}
           tva={tva}
+        />
+      )}
+
+      {ligneDevis && (
+        <VisionneuseDevis
+          key={ligneDevis.devis_chemin}
+          ligne={ligneDevis}
+          lire={lireDevis}
+          onFermer={fermerDevis}
+          onRemplacer={lectureSeule ? undefined : (fichier) => joindreDevis(ligneDevis.id, fichier)}
+          onRetirer={lectureSeule ? undefined : () => retirerDevis(ligneDevis.id)}
         />
       )}
 

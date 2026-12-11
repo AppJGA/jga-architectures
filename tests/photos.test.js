@@ -86,8 +86,8 @@ test('resumeOrphelines : une photo et sa miniature comptent pour une, un plan et
     { bucket: 'cr-photos', chemin: 'a/2-mini.jpg', taille: 12000 },
     { bucket: 'cr-plans', chemin: 'a/p.webp', taille: 1500000 }, { bucket: 'cr-plans', chemin: 'a/p-apercu.webp', taille: 200000 },
   ])
-  assert.deepEqual(r, { photos: 2, plans: 1, couvertures: 0, fichiers: 5, taille: 1977000 })
-  assert.deepEqual(resumeOrphelines([]), { photos: 0, plans: 0, couvertures: 0, fichiers: 0, taille: 0 })
+  assert.deepEqual(r, { photos: 2, plans: 1, couvertures: 0, devis: 0, fichiers: 5, taille: 1977000 })
+  assert.deepEqual(resumeOrphelines([]), { photos: 0, plans: 0, couvertures: 0, devis: 0, fichiers: 0, taille: 0 })
 })
 
 test('paquets', () => {
@@ -100,6 +100,15 @@ test('libelleFichiers', () => {
   assert.equal(libelleFichiers({ photos: 1, plans: 0 }), '1 photo')
   assert.equal(libelleFichiers({ photos: 0, plans: 3 }), '3 plans')
   assert.equal(libelleFichiers({ photos: 1, plans: 0, couvertures: 2 }), '1 photo, 2 photos de couverture')
+  assert.equal(libelleFichiers({ photos: 0, plans: 0, devis: 2 }), '2 devis')
+})
+
+test('resumeOrphelines : un PDF de devis compte à part (migration 088)', () => {
+  const r = resumeOrphelines([
+    { bucket: 'devis', chemin: 'a/devis/l1/1700000000-devis.pdf', taille: 300000 },
+    { bucket: 'cr-photos', chemin: 'a/1.webp', taille: 250000 },
+  ])
+  assert.deepEqual(r, { photos: 1, plans: 0, couvertures: 0, devis: 1, fichiers: 2, taille: 550000 })
 })
 
 test('resumeOrphelines : une photo de couverture compte à part (migration 075)', () => {
@@ -108,5 +117,5 @@ test('resumeOrphelines : une photo de couverture compte à part (migration 075)'
     { bucket: 'affaires-photos', chemin: '0000-a/1700000000.webp', taille: 90000 },
     { bucket: 'cr-photos', chemin: 'a/1.webp', taille: 250000 },
   ])
-  assert.deepEqual(r, { photos: 1, plans: 0, couvertures: 2, fichiers: 3, taille: 1740000 })
+  assert.deepEqual(r, { photos: 1, plans: 0, couvertures: 2, devis: 0, fichiers: 3, taille: 1740000 })
 })

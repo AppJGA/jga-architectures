@@ -1619,7 +1619,10 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
 - **Marchés et travaux supplémentaires** : l'écran d'origine
   (`tableauLogique.js`). Une ligne porte aussi n° d'avenant, date du devis
   et commentaire (086 ; écriture réessayée sans eux, `ecrireAvecReplis`).
-  Les sous-traitants du lot s'affichent sous son marché. Toucher le nom
+  Les sous-traitants du lot s'affichent sous son marché. Filtre par statut
+  dans un seul bouton (icône, `BoutonFiltre`, pastille quand il est actif) ;
+  la désignation d'une ligne s'affiche en entier (repli sur plusieurs
+  lignes, colonne Entreprise comprise). Toucher le nom
   d'une ligne = le crayon (la fiche pour une FTM). L'étiquette de statut a
   un menu (`MenuStatut`, en portail) : une ligne de FTM y change la
   **décision de sa fiche** (accepté / en attente / renoncé, date du jour si

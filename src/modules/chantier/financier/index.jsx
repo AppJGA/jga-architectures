@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -524,6 +524,76 @@ function MenuStatut({ ligne, onChanger }) {
   )
 }
 
+// ─── Filtre par statut : un seul bouton, la liste dans un menu ───────────────
+
+function BoutonFiltre({ filtre, onChange }) {
+  const [ouvert, setOuvert] = useState(false)
+  const zone = useRef(null)
+  const actif = filtre !== 'all'
+  const libelleActif = FILTERS.find(f => f.id === filtre)?.label
+
+  useEffect(() => {
+    if (!ouvert) return
+    const surClic = (e) => { if (!zone.current?.contains(e.target)) setOuvert(false) }
+    const surTouche = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setOuvert(false) } }
+    document.addEventListener('pointerdown', surClic, true)
+    window.addEventListener('keydown', surTouche, true)
+    return () => {
+      document.removeEventListener('pointerdown', surClic, true)
+      window.removeEventListener('keydown', surTouche, true)
+    }
+  }, [ouvert])
+
+  return (
+    <div ref={zone} style={{ position: 'relative' }}>
+      <button type="button" onClick={() => setOuvert(o => !o)} aria-haspopup="menu" aria-expanded={ouvert}
+        aria-label={actif ? `Filtrer par statut (filtre : ${libelleActif})` : 'Filtrer par statut'}
+        title={actif ? `Filtre : ${libelleActif}` : 'Filtrer par statut'}
+        style={{
+          position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: 34, height: 32, minHeight: 0, borderRadius: 2, cursor: 'pointer',
+          border: actif || ouvert ? '1.5px solid #2A8A4E' : '0.5px solid rgba(0,0,0,0.12)',
+          backgroundColor: actif ? '#2A8A4E' : 'white', color: actif ? 'white' : '#5E5854',
+        }}>
+        <ListFilter size={16} strokeWidth={2} />
+        {actif && (
+          <span style={{
+            position: 'absolute', top: -4, right: -4, width: 9, height: 9, borderRadius: '50%',
+            backgroundColor: '#E8602C', border: '1.5px solid white',
+          }} />
+        )}
+      </button>
+      {ouvert && (
+        <div role="menu" style={{
+          position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 60, minWidth: 190,
+          backgroundColor: 'white', border: '0.5px solid rgba(0,0,0,0.15)',
+          boxShadow: '0 6px 20px rgba(0,0,0,0.12)', padding: 4,
+        }}>
+          <p style={{ margin: 0, padding: '4px 8px 6px', fontSize: 10, fontWeight: 600, color: '#9C9591', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Afficher
+          </p>
+          {FILTERS.map(f => {
+            const choisi = f.id === filtre
+            return (
+              <button key={f.id} type="button" role="menuitemradio" aria-checked={choisi}
+                onClick={() => { onChange(f.id); setOuvert(false) }}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 34,
+                  padding: '4px 8px', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: 12,
+                  background: choisi ? 'rgba(42,138,78,0.10)' : 'transparent',
+                  color: choisi ? '#2A8A4E' : '#1F1B17', fontWeight: choisi ? 600 : 400,
+                }}>
+                <span style={{ flex: 1 }}>{f.label}</span>
+                {choisi && <Check size={13} color="#2A8A4E" />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // Ajouter une ligne au lot : bouton plein, bien visible au bout de la ligne
 function BoutonAjouter({ onClick }) {
   return (
@@ -571,7 +641,9 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut 
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <div style={{ flex: C.des, paddingLeft: 18, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+      {/* La désignation s'affiche en entier, sur plusieurs lignes s'il le faut,
+          et prend aussi la colonne Entreprise, vide pour une ligne */}
+      <div style={{ flex: C.des + C.ent, paddingLeft: 18, display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 3, minWidth: 0 }}>
         {ligne.ftm_id && (
           <button
             onClick={() => onOpenFtm(ligne.ftm_id)}
@@ -609,14 +681,14 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut 
             title={[ligne.commentaire, ligne.ftm_id ? 'Ouvrir la fiche' : 'Modifier la ligne'].filter(Boolean).join(' — ')}
             className="financier-nom-ligne"
             style={{
-              fontSize: 12, color: '#1F1B17', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              fontSize: 12, color: '#1F1B17', whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.4,
               background: 'none', border: 'none', padding: 0, minHeight: 0, cursor: 'pointer', textAlign: 'left',
               textDecoration: isRefuse ? 'line-through' : 'none', font: 'inherit', minWidth: 0,
             }}>
             {ligne.intitule}
           </button>
         ) : (
-          <span title={ligne.commentaire ?? undefined} style={{ fontSize: 12, color: '#1F1B17', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: isRefuse ? 'line-through' : 'none' }}>
+          <span title={ligne.commentaire ?? undefined} style={{ fontSize: 12, color: '#1F1B17', whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.4, minWidth: 0, textDecoration: isRefuse ? 'line-through' : 'none' }}>
             {ligne.intitule}
           </span>
         )}
@@ -630,7 +702,6 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut 
           </span>
         )}
       </div>
-      <div style={{ flex: C.ent }} />
       <div style={{ flex: C.ale, textAlign: 'right', fontSize: 12 }}>{montantInCol('aleas')}</div>
       <div style={{ flex: C.ada, textAlign: 'right', fontSize: 12 }}>{montantInCol('adaptation_moe')}</div>
       <div style={{ flex: C.mo,  textAlign: 'right', fontSize: 12 }}>{montantInCol('demande_mo')}</div>
@@ -1082,23 +1153,9 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '10px 20px', backgroundColor: '#FAF7F2', flexShrink: 0, gap: 12,
         }}>
-          {/* Filtres */}
-          <div style={{ display: 'flex', gap: 4, visibility: onglet === 'marches' ? 'visible' : 'hidden' }}>
-            {FILTERS.map(f => (
-              <button
-                key={f.id}
-                onClick={() => setFilter(f.id)}
-                style={{
-                  padding: '5px 12px', borderRadius: 3, fontSize: 11, fontWeight: 500,
-                  border: filter === f.id ? '1.5px solid #2A8A4E' : '0.5px solid rgba(0,0,0,0.12)',
-                  backgroundColor: filter === f.id ? 'rgba(42,138,78,0.12)' : 'white',
-                  color: filter === f.id ? '#2A8A4E' : '#5E5854',
-                  cursor: 'pointer',
-                }}
-              >
-                {f.label}
-              </button>
-            ))}
+          {/* Filtre par statut */}
+          <div style={{ visibility: onglet === 'marches' ? 'visible' : 'hidden' }}>
+            <BoutonFiltre filtre={filter} onChange={setFilter} />
           </div>
 
           {/* Actions */}

@@ -17,6 +17,7 @@ import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { nettoyerHtml, estVide } from '../../../shared/planning/export/texteRiche'
 import { MARGE_PAGE_MM, STYLE_APERCU } from '../../../shared/planning/export/miseEnPageExport'
 import { libelleGarantie, libelleTva, libelleSituation, formatPourcent } from './situationsLogique'
+import { ligneComptee } from './tableauLogique'
 
 export const ONGLETS_PDF = [
   { id: 'marches', libelle: 'Marchés et travaux supplémentaires' },
@@ -29,7 +30,7 @@ export const OPTIONS_PDF = [
   { id: 'chiffresCles', libelle: 'Chiffres clés en tête', aide: 'Marchés, aléas, adaptations, demandes du maître d’ouvrage, total' },
   { id: 'ttc', libelle: 'Montants TTC', aide: 'Sous chaque montant HT, au taux du lot' },
   { id: 'detailLignes', libelle: 'Détail des travaux supplémentaires', aide: 'Sinon, une ligne par lot' },
-  { id: 'refuses', libelle: 'Travaux refusés', aide: 'Barrés, hors des totaux' },
+  { id: 'refuses', libelle: 'Travaux refusés ou non comptés', aide: 'Refusés barrés, non comptés en gris ; hors des totaux' },
   { id: 'references', libelle: 'Devis, avenants et commentaires' },
   { id: 'sousTraitants', libelle: 'Sous-traitants' },
   { id: 'avancement', libelle: 'Avancement du planning', aide: 'À côté du % facturé, dans les situations' },
@@ -114,12 +115,14 @@ function blocMarches(tableau, affaire, options) {
   const nbCol = options.ttc ? 8 : 7
   const lignesLot = (lot) => {
     const lignes = options.detailLignes
-      ? lot.lignes.filter(l => options.refuses || l.statut !== 'refuse')
+      ? lot.lignes.filter(l => options.refuses || ligneComptee(l))
       : []
     const nom = lot.sansLot ? e(lot.nom) : e(libelleNumeroLot(lot))
     const montantCol = (l, cat) => (l.categorie === cat && Number(l.montant_ht) ? euroSigne(Number(l.montant_ht)) : '')
-    const detail = lignes.map(l => `<tr class="ligne${l.statut === 'refuse' ? ' refuse' : ''}">
-      <td class="des">${e(l.intitule ?? '')} <span class="statut s-${e(l.statut)}">${e(STATUTS[l.statut] ?? '')}</span> <span class="cat">${e(CATEGORIES[l.categorie] ?? '')}</span>${referenceLigne(l, options)}</td>
+    // Une ligne décochée (devis non retenu) reste lisible, en gris, sans être barrée
+    const classeLigne = (l) => (l.statut === 'refuse' ? ' refuse' : !ligneComptee(l) ? ' non-comptee' : '')
+    const detail = lignes.map(l => `<tr class="ligne${classeLigne(l)}">
+      <td class="des">${e(l.intitule ?? '')} <span class="statut s-${e(l.statut)}">${e(STATUTS[l.statut] ?? '')}</span> <span class="cat">${e(CATEGORIES[l.categorie] ?? '')}</span>${l.statut !== 'refuse' && !ligneComptee(l) ? ' <span class="cat">non compté</span>' : ''}${referenceLigne(l, options)}</td>
       <td></td>
       <td class="m">${montantCol(l, 'aleas')}</td>
       <td class="m">${montantCol(l, 'adaptation_moe')}</td>
@@ -139,7 +142,7 @@ function blocMarches(tableau, affaire, options) {
       : `<tr class="base vide"><td class="des" colspan="${nbCol}"><i>${nom}</i> — ${lot.sansLot ? 'à rattacher à un lot' : 'marché non renseigné'}</td></tr>`
 
     // Sous-total : dès qu'il y a des travaux supplémentaires, détaillés ou non
-    const sousTotal = lot.lignes.some(l => l.statut !== 'refuse')
+    const sousTotal = lot.lignes.some(ligneComptee)
       ? `<tr class="sous-total">
         <td class="des">${options.detailLignes ? `Sous-total ${lot.sansLot ? '' : `lot ${e(numeroLot(lot))}`}` : `Avec travaux supplémentaires`}</td>
         <td></td>
@@ -387,6 +390,7 @@ const STYLE = `
   tr.ligne td { font-size: 7.5pt; }
   tr.ligne td.des { padding-left: 5mm; }
   tr.refuse td { color: #9C9591; text-decoration: line-through; }
+  tr.non-comptee td { color: #9C9591; }
   tr.sous-total td { background: rgba(42,138,78,0.10); color: ${VERT}; font-weight: bold; }
   tr.sous-total td.des { padding-left: 5mm; }
   tfoot td { font-weight: bold; border-top: 1.5px solid #1F1B17; border-bottom: none; background: #F4F9F5; }

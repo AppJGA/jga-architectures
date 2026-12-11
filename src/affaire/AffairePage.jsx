@@ -29,6 +29,7 @@ import { MontantHT } from '../shared/components/MontantHT'
 import { initialesPersonne } from '../shared/initiales'
 import { referencesCadastre, texteCadastre } from './cadastreLogique'
 import { texteTelephones } from '../shared/telephones'
+import { ligneComptee } from '../modules/chantier/financier/tableauLogique'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -87,7 +88,8 @@ function useAffaireStats(affaireId) {
       chargerTodo(affaireId).catch(() => null),
       supabase.from('lots').select('id', { count: 'exact', head: true }).eq('affaire_id', affaireId),
       supabase.from('lot_entreprises').select('montant_marche_ht').eq('affaire_id', affaireId),
-      supabase.from('lignes_financieres').select('montant_ht, categorie, statut').eq('affaire_id', affaireId),
+      // `*` : la case « comptée » (migration 089) quand la base l'a
+      supabase.from('lignes_financieres').select('*').eq('affaire_id', affaireId),
       supabase.from('planning').select('id, avancement, debut, duree').eq('affaire_id', affaireId),
       supabase.from('planning_jalons').select('id, label, date, couleur').eq('affaire_id', affaireId).order('date'),
       supabase.from('ftm').select('id, decision, montant_travaux_ht').eq('affaire_id', affaireId),
@@ -97,7 +99,7 @@ function useAffaireStats(affaireId) {
       supabase.from('affaire_plans').select('id', { count: 'exact', head: true }).eq('affaire_id', affaireId),
     ]).then(([crData, remAFaire, t, lots, le, lf, pl, ja, fa, ea, ej, sfe, pa]) => {
       const lotsTotalHt = le.data?.reduce((sum, x) => sum + (x.montant_marche_ht ?? 0), 0) ?? 0
-      const activeLignes = lf.data?.filter(l => l.statut !== 'refuse') ?? []
+      const activeLignes = lf.data?.filter(ligneComptee) ?? []
       const financierSupplementsHt = activeLignes.reduce((s, l) => s + (l.montant_ht ?? 0), 0)
       const financierAleasHt = activeLignes.filter(l => l.categorie === 'aleas').reduce((s, l) => s + (l.montant_ht ?? 0), 0)
 

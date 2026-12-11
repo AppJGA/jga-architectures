@@ -1624,7 +1624,15 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   Les sous-traitants du lot s'affichent sous son marché. Filtre par statut
   dans un seul bouton (icône, `BoutonFiltre`, pastille quand il est actif) ;
   la désignation d'une ligne s'affiche en entier (repli sur plusieurs
-  lignes, colonne Entreprise comprise). Toucher le nom
+  lignes, colonne Entreprise comprise). **Case « comptée »** devant chaque
+  ligne (migration 089, `lignes_financieres.comptee`, cochée par défaut) :
+  deux devis au choix d'une entreprise, seul le coché entre dans les
+  totaux ; décochée, la ligne reste affichée en gris (« non compté »).
+  Toute somme passe par `ligneComptee` (`tableauLogique.js`, testé :
+  ni refusée, ni décochée) — tableau, situations, tuile de l'affaire,
+  Excel, PDF (montrée avec l'option « Travaux refusés ou non comptés »).
+  Sans la 089, la ligne ne porte pas la colonne et la case n'apparaît
+  pas. Toucher le nom
   d'une ligne = le crayon (la fiche pour une FTM). L'étiquette de statut a
   un menu (`MenuStatut`, en portail) : une ligne de FTM y change la
   **décision de sa fiche** (accepté / en attente / renoncé, date du jour si

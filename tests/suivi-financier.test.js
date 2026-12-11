@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test, describe } from 'node:test'
 
-import { buildTableau } from '../src/modules/chantier/financier/tableauLogique.js'
+import { buildTableau, ligneComptee } from '../src/modules/chantier/financier/tableauLogique.js'
 
 const lots = [
   { id: 'L1', numero: 1, nom: 'Gros œuvre', ordre: 0, lot_entreprises: [{ montant_marche_ht: 100000, entreprises: { raison_sociale: 'Dupont' } }] },
@@ -79,5 +79,37 @@ describe('totaux', () => {
     const t = buildTableau(lots, [ligne('M', { lot_id: 'L1', categorie: 'demande_mo', montant_ht: -2000 })], [], 1.2)
     assert.equal(t.lots[0].total_mo_ht, -2000)
     assert.equal(t.totaux.total_general_ht, 98000)
+  })
+})
+
+describe('ligne comptée ou non (case à cocher, migration 089)', () => {
+  test('une ligne est comptée par défaut, même sans la colonne', () => {
+    assert.equal(ligneComptee(ligne('A', {})), true)
+    assert.equal(ligneComptee(ligne('A', { comptee: true })), true)
+    assert.equal(ligneComptee(ligne('A', { comptee: null })), true)
+  })
+
+  test('décochée ou refusée, elle ne compte pas', () => {
+    assert.equal(ligneComptee(ligne('A', { comptee: false })), false)
+    assert.equal(ligneComptee(ligne('A', { statut: 'refuse' })), false)
+  })
+
+  test('deux devis au choix : seul celui coché pèse sur le lot', () => {
+    const t = buildTableau(lots, [
+      ligne('V1', { lot_id: 'L1', categorie: 'demande_mo', montant_ht: 47605.8 }),
+      ligne('V2', { lot_id: 'L1', categorie: 'demande_mo', montant_ht: 126619, comptee: false }),
+    ], [], 1.2)
+    const go = t.lots[0]
+    assert.deepEqual(go.lignes.map(l => l.id), ['V1', 'V2'], 'la ligne décochée reste affichée')
+    assert.equal(go.total_mo_ht, 47605.8)
+    assert.equal(go.total_lot_ht, 147605.8)
+    assert.equal(t.totaux.total_supplements_ht, 47605.8)
+  })
+
+  test('une ligne sans lot décochée ne pèse pas non plus', () => {
+    const t = buildTableau(lots, [ligne('C', { montant_ht: 1200, comptee: false })], [], 1.2)
+    const sansLot = t.lots.find(l => l.sansLot)
+    assert.deepEqual(sansLot.lignes.map(l => l.id), ['C'])
+    assert.equal(sansLot.total_supplements_ht, 0)
   })
 })

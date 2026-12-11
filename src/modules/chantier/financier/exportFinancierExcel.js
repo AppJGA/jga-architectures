@@ -11,6 +11,7 @@
 import XLSX from 'xlsx-js-style'
 import { numeroLot } from '../../../shared/lots/numeroLot'
 import { libelleGarantie, libelleTva, libelleSituation } from './situationsLogique'
+import { ligneComptee } from './tableauLogique'
 
 const EUROS = '#,##0.00 "€"'
 const POURCENT = '0.00%'
@@ -127,7 +128,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
   const lotsReels = (tableau?.lots ?? []).filter(l => !l.sansLot)
   for (const lot of lotsReels) {
     const s = suiviDe.get(lot.id)
-    const lignes = (lot.lignes ?? []).filter(l => l.statut !== 'refuse')
+    const lignes = (lot.lignes ?? []).filter(ligneComptee)
     const debut = r
     const n = Math.max(1, lignes.length)
     for (let i = 0; i < n; i++) {

@@ -720,11 +720,39 @@ function BoutonDevis({ ligne, onVoir, onJoindre }) {
   )
 }
 
-function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut, onVoirDevis, onJoindreDevis }) {
+// Case « comptée » devant le nom d'une ligne (migration 089) : une entreprise
+// remet parfois deux devis au choix, seul celui coché entre dans les totaux.
+// Sans la colonne en base, la ligne ne la porte pas et la case n'apparaît pas.
+function CaseComptee({ ligne, onBasculer }) {
+  if (!('comptee' in ligne) || ligne.statut === 'refuse') return <span style={{ width: 16, flexShrink: 0 }} />
+  const cochee = ligne.comptee !== false
+  const titre = cochee
+    ? 'Compté dans les totaux — décocher pour l’en retirer'
+    : 'Non compté dans les totaux — cocher pour l’intégrer'
+  return (
+    <button
+      type="button" role="checkbox" aria-checked={cochee} aria-label={titre} title={titre}
+      disabled={!onBasculer}
+      onClick={() => onBasculer?.(ligne, !cochee)}
+      style={{
+        width: 16, height: 16, minWidth: 0, minHeight: 0, padding: 0, flexShrink: 0, borderRadius: 2,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        border: `1px solid ${cochee ? 'var(--affaire-accent, #2A8A4E)' : '#B4ADA7'}`,
+        background: cochee ? 'var(--affaire-accent, #2A8A4E)' : 'white',
+        cursor: onBasculer ? 'pointer' : 'default',
+      }}
+    >
+      {cochee && <Check size={11} color="white" strokeWidth={3} />}
+    </button>
+  )
+}
+
+function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut, onBasculerComptee, onVoirDevis, onJoindreDevis }) {
   const [hovered, setHovered] = useState(false)
   if (filter !== 'all' && ligne.statut !== filter) return null
 
   const isRefuse = ligne.statut === 'refuse'
+  const nonComptee = !isRefuse && ligne.comptee === false
   const cat = ligne.categorie
   // Toucher le nom ouvre la même fenêtre que le crayon (la fiche pour une
   // FTM, consultable même en lecture seule)
@@ -732,7 +760,7 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
 
   const montantInCol = (targetCat) =>
     cat === targetCat && ligne.montant_ht !== 0 ? (
-      <span style={{ color: montantColor(ligne.montant_ht, cat), fontWeight: 500, textDecoration: isRefuse ? 'line-through' : 'none' }}>
+      <span style={{ color: nonComptee ? '#9C9591' : montantColor(ligne.montant_ht, cat), fontWeight: 500, textDecoration: isRefuse ? 'line-through' : 'none' }}>
         {ligne.montant_ht > 0 ? '+' : ''}{euro(ligne.montant_ht)}
       </span>
     ) : <span style={{ color: 'rgba(0,0,0,0.15)' }}>—</span>
@@ -744,14 +772,15 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
         display: 'flex', alignItems: 'center', gap: 4,
         padding: '6px 14px',
         backgroundColor: hovered ? '#FAFAFA' : '#FAFAF9',
-        opacity: isRefuse ? 0.65 : 1,
+        opacity: isRefuse ? 0.65 : nonComptee ? 0.5 : 1,
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
       {/* La désignation s'affiche en entier, sur plusieurs lignes s'il le faut,
           et prend aussi la colonne Entreprise, vide pour une ligne */}
-      <div style={{ flex: C.des + C.ent, paddingLeft: 18, display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 3, minWidth: 0 }}>
+      <div style={{ flex: C.des + C.ent, paddingLeft: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 3, minWidth: 0 }}>
+        <CaseComptee ligne={ligne} onBasculer={onBasculerComptee} />
         {ligne.ftm_id && (
           <button
             onClick={() => onOpenFtm(ligne.ftm_id)}
@@ -801,6 +830,9 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
           </span>
         )}
         <MenuStatut ligne={ligne} onChanger={onChangerStatut} />
+        {nonComptee && (
+          <span style={{ fontSize: 10, color: '#9C9591', fontStyle: 'italic', whiteSpace: 'nowrap', flexShrink: 0 }}>non compté</span>
+        )}
         {(ligne.numero_avenant || ligne.date_devis) && (
           <span style={{ fontSize: 10, color: '#9C9591', whiteSpace: 'nowrap', flexShrink: 0 }}>
             {[
@@ -835,7 +867,7 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
   )
 }
 
-function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChangerStatut, onVoirDevis, onJoindreDevis, affaireId, navigate }) {
+function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChangerStatut, onBasculerComptee, onVoirDevis, onJoindreDevis, affaireId, navigate }) {
   // Marché de base non renseigné : le lot reste une invitation à le saisir,
   // mais ses lignes s'affichent quand même — une FTM rattachée à ce lot
   // comptait dans les totaux sans apparaître nulle part.
@@ -866,7 +898,7 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChanger
           {!lot.sansLot && onAdd && <BoutonAjouter onClick={() => onAdd(lot.id)} />}
         </div>
         {lot.lignes.map(ligne => (
-          <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
+          <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onBasculerComptee={onBasculerComptee} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
         ))}
       </div>
     )
@@ -916,7 +948,7 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChanger
 
       {/* Lignes supplémentaires */}
       {lot.lignes.map(ligne => (
-        <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
+        <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onBasculerComptee={onBasculerComptee} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
       ))}
 
       {/* Sous-total */}
@@ -989,7 +1021,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const navigate = useNavigate()
   const { affaire, loading: affaireLoading } = useAffaire(affaireId)
   const {
-    tableau, suivi, situationsDisponibles, loading: tableauLoading, addLigne, updateLigne, deleteLigne, refetch: refetchFinancier,
+    tableau, suivi, situationsDisponibles, loading: tableauLoading, addLigne, updateLigne, deleteLigne, basculerComptee, refetch: refetchFinancier,
     joindreDevis, retirerDevis, lireDevis,
     ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche,
   } = useSuiviFinancier(affaireId, affaire)
@@ -1130,6 +1162,13 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
     }
     const { error } = await updateLigne(ligne.id, { statut })
     if (error) setErreurStatut(error.message ?? 'Le statut n’a pas pu être enregistré.')
+  }
+
+  // L'erreur s'affiche au même endroit que celle d'un statut
+  const basculerCompteeLigne = async (ligne, comptee) => {
+    setErreurStatut(null)
+    const { error } = await basculerComptee(ligne.id, comptee)
+    if (error) setErreurStatut(error.message ?? 'La ligne n’a pas pu être modifiée.')
   }
 
   const exporterExcel = () => exporterSuiviFinancierExcel({ affaire, tableau, suivi })
@@ -1369,6 +1408,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
                   onDelete={lectureSeule ? undefined : handleDelete}
                   onOpenFtm={handleOpenFtm}
                   onChangerStatut={lectureSeule ? undefined : changerStatut}
+                  onBasculerComptee={lectureSeule ? undefined : basculerCompteeLigne}
                   onVoirDevis={(l) => setDevisOuvertId(l.id)}
                   onJoindreDevis={lectureSeule ? undefined : joindreDevisLigne}
                   affaireId={affaireId}

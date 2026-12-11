@@ -107,6 +107,21 @@ export function useSuiviFinancier(affaireId, affaire) {
     return { error: err }
   }
 
+  // Case « comptée » (migration 089) : la case suit le doigt tout de suite,
+  // l'écriture part ensuite ; un refus remet la ligne comme elle était.
+  const basculerComptee = async (id, comptee) => {
+    const remettre = (valeur) => setBrut(b => (b ? {
+      ...b, lignesData: b.lignesData.map(l => (l.id === id ? { ...l, comptee: valeur } : l)),
+    } : b))
+    remettre(comptee)
+    const { data, error: err } = await supabase.from('lignes_financieres')
+      .update({ comptee }).eq('id', id).select('id')
+    // Un refus des règles d'accès ne rend pas d'erreur : aucune ligne touchée
+    const echec = err ?? (data?.length ? null : { message: 'La ligne n’a pas été modifiée (droits insuffisants ?).' })
+    if (echec) remettre(!comptee)
+    return { error: echec }
+  }
+
   // Le fichier du devis part après la ligne (un échec le laisse à « Nettoyer
   // le stockage », qui le retrouve par `fichiers_orphelins`)
   const deleteLigne = async (id) => {
@@ -206,7 +221,7 @@ export function useSuiviFinancier(affaireId, affaire) {
   return {
     tableau, suivi, loading, error,
     situationsDisponibles: !!brut?.disponible,
-    addLigne, updateLigne, deleteLigne, joindreDevis, retirerDevis, lireDevis,
+    addLigne, updateLigne, deleteLigne, basculerComptee, joindreDevis, retirerDevis, lireDevis,
     ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche,
     refetch: fetch,
   }

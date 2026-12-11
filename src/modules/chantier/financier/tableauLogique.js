@@ -8,6 +8,12 @@
 
 import { tauxDuLot } from './situationsLogique'
 
+// Une ligne pèse sur les totaux si elle n'est pas refusée et si sa case n'est
+// pas décochée (migration 089, demande de l'agence : une entreprise remet
+// parfois deux devis au choix, seul celui retenu compte). Sans la colonne,
+// `comptee` est absent : la ligne compte, comme avant.
+export const ligneComptee = (ligne) => ligne.statut !== 'refuse' && ligne.comptee !== false
+
 export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsData = []) {
   // Le lien fiche ↔ ligne se lit des deux côtés : par `ligne_financiere_id`
   // sur la fiche, et par `ftm_id` sur la ligne. L'un des deux peut manquer sur
@@ -35,7 +41,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsD
       .map(l => ({ ...l, ...ficheDe(l) }))
       .sort((a, b) => a.ordre - b.ordre)
 
-    const activeLignes = allLignes.filter(l => l.statut !== 'refuse')
+    const activeLignes = allLignes.filter(ligneComptee)
 
     const sum = (cat) =>
       activeLignes.filter(l => l.categorie === cat).reduce((s, l) => s + Number(l.montant_ht ?? 0), 0)
@@ -85,7 +91,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsD
     .filter(l => !l.lot_id)
     .map(l => ({ ...l, ...ficheDe(l) }))
     .sort((a, b) => a.ordre - b.ordre)
-  const actives = lignesSansLot.filter(l => l.statut !== 'refuse')
+  const actives = lignesSansLot.filter(ligneComptee)
   const sommeSansLot = (cat) => actives.filter(l => l.categorie === cat).reduce((s, l) => s + Number(l.montant_ht ?? 0), 0)
 
   if (lignesSansLot.length > 0) {

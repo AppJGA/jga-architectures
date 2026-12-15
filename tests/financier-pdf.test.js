@@ -138,3 +138,36 @@ describe('impression et aperçu', () => {
     assert.match(impression, /window\.print/)
   })
 })
+
+describe('marge admissible des plus-values (migration 090)', () => {
+  // Lot 1 : 1 000 € de travaux pour 10 000 € de marché, soit +10 %
+  const avec = (marge, options) => htmlSuiviFinancier({
+    ...BASE, onglets: { marches: true },
+    affaire: { ...BASE.affaire, marge_plus_values_pct: marge }, options,
+  })
+
+  test('au-delà de la marge : % en orange et mention de la préfecture', () => {
+    const html = avec(8)
+    assert.match(html, /class="depasse"><svg class="pref"/)
+    assert.match(html, /<tr class="prefecture">.*À faire passer en commission de préfecture/s)
+    assert.match(html, /Marge admissible des plus-values : 8 % du marché de chaque lot/)
+  })
+
+  test('dans la marge, ou à égalité : rien', () => {
+    for (const html of [avec(15), avec(10)]) {
+      assert.doesNotMatch(html, /tr class="prefecture"/)
+      assert.doesNotMatch(html, /class="depasse"/)
+    }
+  })
+
+  test('la mention se décoche ; sans limite, ni mention ni note', () => {
+    assert.doesNotMatch(avec(8, { prefecture: false }), /tr class="prefecture"/)
+    const sansLimite = avec(null)
+    assert.doesNotMatch(sansLimite, /tr class="prefecture"/)
+    assert.doesNotMatch(sansLimite, /Marge admissible/)
+  })
+
+  test('sans la migration, la marge d’un marché public : 15 %', () => {
+    assert.match(htmlSuiviFinancier({ ...BASE, onglets: { marches: true } }), /Marge admissible des plus-values : 15 %/)
+  })
+})

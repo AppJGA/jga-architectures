@@ -13,6 +13,7 @@
 
 import { echapperHtml } from '../../../shared/echapperHtml'
 import { formatEurosCentimes } from '../../../shared/montants'
+import { margeAdmissible, depasseMarge, lotDepasseMarge, libelleMarge, MENTION_PREFECTURE } from './margeLogique'
 import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { nettoyerHtml, estVide } from '../../../shared/planning/export/texteRiche'
 import { MARGE_PAGE_MM, STYLE_APERCU } from '../../../shared/planning/export/miseEnPageExport'
@@ -35,6 +36,7 @@ export const OPTIONS_PDF = [
   { id: 'sousTraitants', libelle: 'Sous-traitants' },
   { id: 'avancement', libelle: 'Avancement du planning', aide: 'À côté du % facturé, dans les situations' },
   { id: 'retenue', libelle: 'Retenue de garantie', aide: 'Par situation et retenue à libérer' },
+  { id: 'prefecture', libelle: 'Mention « commission de préfecture »', aide: 'Sous chaque lot dont les plus-values dépassent la marge admissible' },
 ]
 
 export const OPTIONS_DEFAUT = Object.fromEntries(OPTIONS_PDF.map(o => [o.id, true]))
@@ -42,6 +44,17 @@ export const OPTIONS_DEFAUT = Object.fromEntries(OPTIONS_PDF.map(o => [o.id, tru
 const CATEGORIES = { aleas: 'Aléa chantier', adaptation_moe: 'Adapt./Err. MOE', demande_mo: 'Demande MO' }
 const STATUTS = { avenant_signe: 'Avenant signé', devis_valide: 'Devis validé', en_attente: 'En attente', refuse: 'Refusé' }
 const VERT = '#2A8A4E'
+
+// Symbole de la préfecture (dessin de lucide « landmark »), le même qu'à l'écran
+const SYMBOLE_PREFECTURE = '<svg class="pref" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 18v-7"/><path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/></svg>'
+
+const signePct = (v) => `${v > 0 ? '+' : ''}${e(formatPourcent(v))}`
+
+/** Le % d'un lot ou du chantier : orange et symbole au-delà de la marge. */
+function pourcentMarge(v, marge) {
+  if (!v) return '—'
+  return depasseMarge(v, marge) ? `<span class="depasse">${SYMBOLE_PREFECTURE}${signePct(v)}</span>` : signePct(v)
+}
 
 const e = echapperHtml
 const euro = (v) => (v === null || v === undefined || v === 0 ? '—' : e(formatEurosCentimes(v) ?? '—'))
@@ -80,7 +93,7 @@ function chiffresCles(totaux, affaire) {
     ${carte('Adapt. / Err. MOE', totaux.total_adaptation_ht ? `${euroSigne(totaux.total_adaptation_ht)} HT` : '—')}
     ${carte('Demandes MO', totaux.total_mo_ht ? `${euroSigne(totaux.total_mo_ht)} HT` : '—')}
     ${carte('Total chantier', `${euro(totaux.total_general_ht)} HT`,
-      [`${euro(totaux.total_general_ttc)} TTC`, totaux.marches_base_ht > 0 ? `${totaux.delta_pct > 0 ? '+' : ''}${e(formatPourcent(totaux.delta_pct))}` : ''].filter(Boolean).join(' · '))}
+      [`${euro(totaux.total_general_ttc)} TTC`, totaux.marches_base_ht > 0 ? pourcentMarge(totaux.delta_pct, margeAdmissible(affaire)) : ''].filter(Boolean).join(' · '))}
   </div>`
 }
 
@@ -113,6 +126,7 @@ function sousTraitantsHtml(lot, nbCol) {
 function blocMarches(tableau, affaire, options) {
   const { lots, totaux } = tableau
   const nbCol = options.ttc ? 8 : 7
+  const marge = margeAdmissible(affaire)
   const lignesLot = (lot) => {
     const lignes = options.detailLignes
       ? lot.lignes.filter(l => options.refuses || ligneComptee(l))
@@ -150,12 +164,16 @@ function blocMarches(tableau, affaire, options) {
         <td class="m">${euroSigne(lot.total_adaptation_ht)}</td>
         <td class="m">${euroSigne(lot.total_mo_ht)}</td>
         <td class="m"><b>${euro(lot.total_lot_ht)}</b></td>
-        <td class="m">${lot.delta_pct ? `${lot.delta_pct > 0 ? '+' : ''}${e(formatPourcent(lot.delta_pct))}` : '—'}</td>
+        <td class="m">${pourcentMarge(lot.delta_pct, marge)}</td>
         ${options.ttc ? `<td class="m muet">${euro(lot.total_lot_ttc)}</td>` : ''}
       </tr>`
       : ''
 
-    return `<tbody class="lot">${base}${options.sousTraitants ? sousTraitantsHtml(lot, nbCol) : ''}${detail}${sousTotal}</tbody>`
+    const prefecture = options.prefecture && lotDepasseMarge(lot, marge)
+      ? `<tr class="prefecture"><td colspan="${nbCol}">${SYMBOLE_PREFECTURE}<b>${e(MENTION_PREFECTURE)}</b> — plus-values à ${signePct(lot.delta_pct)} du marché, pour ${e(libelleMarge(marge))} admis</td></tr>`
+      : ''
+
+    return `<tbody class="lot">${base}${options.sousTraitants ? sousTraitantsHtml(lot, nbCol) : ''}${detail}${sousTotal}${prefecture}</tbody>`
   }
 
   return `<section class="bloc">
@@ -174,10 +192,11 @@ function blocMarches(tableau, affaire, options) {
       <td class="m">${euroSigne(totaux.total_adaptation_ht)}</td>
       <td class="m">${euroSigne(totaux.total_mo_ht)}</td>
       <td class="m">${euro(totaux.total_general_ht)}</td>
-      <td class="m">${totaux.marches_base_ht > 0 ? `${totaux.delta_pct > 0 ? '+' : ''}${e(formatPourcent(totaux.delta_pct))}` : '—'}</td>
+      <td class="m">${totaux.marches_base_ht > 0 ? pourcentMarge(totaux.delta_pct, marge) : '—'}</td>
       ${options.ttc ? `<td class="m">${euro(totaux.total_general_ttc)}</td>` : ''}
     </tr></tfoot>
   </table>
+  ${marge != null ? `<p class="note">Marge admissible des plus-values : ${e(libelleMarge(marge))} du marché de chaque lot.</p>` : ''}
 </section>`
 }
 
@@ -405,6 +424,10 @@ const STYLE = `
   .retenue { color: #92400E; }
   .ecart { color: #92400E; background: #FFFBEB; font-weight: bold; }
   .negatif { color: #B8412C; }
+  .depasse { color: #E8602C; font-weight: bold; }
+  svg.pref { width: 1.15em; height: 1.15em; vertical-align: -0.2em; margin-right: 0.8mm; }
+  tr.prefecture td { background: #FFF4EC; color: #9A3412; font-size: 7.5pt; padding-left: 5mm; border-bottom: 0.5px solid #F5C9AE; }
+  tr.prefecture svg.pref { color: #E8602C; }
   .vide { color: #9C9591; text-align: center; font-style: italic; }
 `
 

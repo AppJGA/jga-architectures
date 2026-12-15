@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2 } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2, Landmark } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -22,6 +22,8 @@ import { exporterSuiviFinancierExcel } from './exportFinancierExcel'
 import { ExportFinancierModal } from './ExportFinancierModal'
 import { VisionneuseDevis } from './VisionneuseDevis'
 import { refusDevis } from './devisLogique'
+import { margeAdmissible, margeModifiable, depasseMarge, lotDepasseMarge, lotsAuDelaDeLaMarge, libelleMarge, MENTION_PREFECTURE } from './margeLogique'
+import { ModaleMarge } from './ModaleMarge'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -65,13 +67,44 @@ function euro(v) {
 function pct(v) {
   if (v == null) return null
   const sign = v > 0 ? '+' : ''
-  return `${sign}${v.toFixed(1)} %`
+  return `${sign}${v.toFixed(1).replace('.', ',')} %`
 }
 
-function colorDelta(v) {
+// Orange réservé au dépassement de la marge admissible (demande de
+// l'agence) : en deçà, une plus-value garde une teinte neutre.
+const ORANGE_MARGE = '#E8602C'
+function colorDelta(v, marge) {
   if (v <= 0) return '#2A8A4E'
-  if (v <= 5) return '#E8602C'
-  return '#B8412C'
+  if (depasseMarge(v, marge)) return ORANGE_MARGE
+  return '#5E5854'
+}
+
+function texteDepassement(pctLot, marge) {
+  return `Plus-values : ${pct(pctLot)} du marché, au-delà des ${libelleMarge(marge)} admis. ${MENTION_PREFECTURE}.`
+}
+
+// Le % d'un lot ou du chantier ; au-delà de la marge, orange avec le
+// symbole de la préfecture
+function PourcentMarge({ valeur, marge, taille = 12 }) {
+  if (!valeur) return '—'
+  const depasse = depasseMarge(valeur, marge)
+  return (
+    <span title={depasse ? texteDepassement(valeur, marge) : marge != null ? `Marge admissible : ${libelleMarge(marge)}` : undefined}
+      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3, color: colorDelta(valeur, marge), fontWeight: depasse ? 600 : undefined, whiteSpace: 'nowrap' }}>
+      {depasse && <Landmark size={taille} strokeWidth={2.2} />}
+      {pct(valeur)}
+    </span>
+  )
+}
+
+function MentionPrefecture({ lot, marge }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 14px 6px 32px', backgroundColor: '#FFF4EC', borderTop: '0.5px solid rgba(232,96,44,0.25)', fontSize: 11.5, color: '#9A3412' }}>
+      <Landmark size={13} strokeWidth={2.2} style={{ flexShrink: 0, color: ORANGE_MARGE }} />
+      <span style={{ fontWeight: 600 }}>{MENTION_PREFECTURE}</span>
+      <span style={{ color: '#B45309' }}>— plus-values à {pct(lot.delta_pct)} du marché, pour {libelleMarge(marge)} admis</span>
+    </div>
+  )
 }
 
 function montantColor(v, cat) {
@@ -419,7 +452,33 @@ function Chiffre({ label, valeur, sous, couleur, alerte, title }) {
   )
 }
 
-function Bandeau({ totaux, affaire, tva, onModifier }) {
+// Marge admissible des plus-values, consultable de tous et modifiable par
+// qui peut modifier la fiche de l'affaire (la colonne est sur `affaires`)
+function BoutonMarge({ marge, nbAuDela, onModifier, affaire }) {
+  const contenu = (
+    <>
+      Marge <b style={{ color: '#1F1B17', fontWeight: 500, marginLeft: 3 }}>{marge == null ? 'sans limite' : libelleMarge(marge)}</b>
+      {nbAuDela > 0 && (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6, color: ORANGE_MARGE, fontWeight: 600 }}>
+          <Landmark size={12} strokeWidth={2.2} /> {nbAuDela} lot{nbAuDela > 1 ? 's' : ''} au-delà
+        </span>
+      )}
+    </>
+  )
+  const modifiable = !!onModifier && margeModifiable(affaire)
+  const aide = !margeModifiable(affaire)
+    ? 'Marge admissible des plus-values (15 % d’un marché public). Pour la modifier, la base doit recevoir la migration 090.'
+    : `Marge admissible des plus-values de chaque entreprise par rapport à son marché${modifiable ? ' — cliquer pour la modifier' : ''}`
+  if (!modifiable) return <span title={aide} style={{ display: 'inline-flex', alignItems: 'center' }}>{contenu}</span>
+  return (
+    <button type="button" onClick={onModifier} title={aide}
+      style={{ display: 'inline-flex', alignItems: 'center', fontSize: 11, color: '#9C9591', background: 'none', border: 'none', borderBottom: '0.5px dashed rgba(0,0,0,0.3)', cursor: 'pointer', padding: 0, minHeight: 0, fontFamily: 'inherit' }}>
+      {contenu}
+    </button>
+  )
+}
+
+function Bandeau({ totaux, affaire, tva, onModifier, marge, nbAuDela = 0, onModifierMarge }) {
   const { marches_base_ht, total_aleas_ht, total_adaptation_ht, total_mo_ht, total_general_ht, total_general_ttc, delta_pct, alea_budget_pct } = totaux
   const seuilPct = affaire?.seuil_aleas_pct ?? 5
   const aleaAlert = alea_budget_pct > seuilPct && marches_base_ht > 0
@@ -443,19 +502,23 @@ function Bandeau({ totaux, affaire, tva, onModifier }) {
       {separateur}
       <Chiffre label="Dem. MO" valeur={signe(total_mo_ht)} couleur="#1B3A5C" />
       {separateur}
-      <Chiffre label="Total" valeur={`${euro(total_general_ht) ?? '—'} HT`} couleur={colorDelta(delta_pct)}
+      <Chiffre label="Total" valeur={`${euro(total_general_ht) ?? '—'} HT`} couleur={colorDelta(delta_pct, marge)}
         sous={[`${euro(total_general_ttc) ?? '—'} TTC`, marches_base_ht > 0 ? pct(delta_pct) : null].filter(Boolean).join(' · ')} />
       <div style={{ flex: 1 }} />
-      <div className="no-print" style={{ display: 'flex', alignItems: 'center', alignSelf: 'center', gap: 6, fontSize: 11, color: '#9C9591', whiteSpace: 'nowrap', padding: '3px 8px' }}>
-        {/* Le seuil des aléas est rappelé dans leur chiffre (« 2,0 % / 5 % ») */}
-        <span title="TVA de l’affaire, appliquée aux lots qui n’ont pas leur propre taux">TVA <b style={{ color: '#1F1B17', fontWeight: 500 }}>{libelleTva(tva)}</b></span>
-        {/* Paramètres = champs de la fiche : responsable ou administrateur */}
-        {onModifier && (
-          <button type="button" onClick={onModifier}
-            style={{ fontSize: 11, color: 'var(--jga-orange)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, minHeight: 0 }}>
-            Modifier
-          </button>
-        )}
+      {/* Deux lignes dans la hauteur des chiffres : la bande n'en gagne pas */}
+      <div className="no-print" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center', gap: 3, fontSize: 11, color: '#9C9591', whiteSpace: 'nowrap', padding: '2px 8px' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {/* Le seuil des aléas est rappelé dans leur chiffre (« 2,0 % / 5 % ») */}
+          <span title="TVA de l’affaire, appliquée aux lots qui n’ont pas leur propre taux">TVA <b style={{ color: '#1F1B17', fontWeight: 500 }}>{libelleTva(tva)}</b></span>
+          {/* Paramètres = champs de la fiche : responsable ou administrateur */}
+          {onModifier && (
+            <button type="button" onClick={onModifier}
+              style={{ fontSize: 11, color: 'var(--jga-orange)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, minHeight: 0 }}>
+              Modifier
+            </button>
+          )}
+        </span>
+        <BoutonMarge marge={marge} nbAuDela={nbAuDela} onModifier={onModifierMarge} affaire={affaire} />
       </div>
     </div>
   )
@@ -868,7 +931,7 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
   )
 }
 
-function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChangerStatut, onBasculerComptee, onVoirDevis, onJoindreDevis, affaireId, navigate }) {
+function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, onChangerStatut, onBasculerComptee, onVoirDevis, onJoindreDevis, affaireId, navigate }) {
   // Marché de base non renseigné : le lot reste une invitation à le saisir,
   // mais ses lignes s'affichent quand même — une FTM rattachée à ce lot
   // comptait dans les totaux sans apparaître nulle part.
@@ -967,20 +1030,21 @@ function LotSection({ lot, filter, onAdd, onEdit, onDelete, onOpenFtm, onChanger
             {lot.total_mo_ht ? (lot.total_mo_ht > 0 ? '+' : '') + euro(lot.total_mo_ht) : '—'}
           </Cel>
           <Cel flex={C.ht} right bold color="#2A8A4E">{euro(lot.total_lot_ht)}</Cel>
-          <Cel flex={C.pct} right bold color={colorDelta(lot.delta_pct)}>
-            {lot.delta_pct ? pct(lot.delta_pct) : '—'}
+          <Cel flex={C.pct} right bold>
+            <PourcentMarge valeur={lot.delta_pct} marge={marge} />
           </Cel>
           <Cel flex={C.ttc} right muted>{euro(lot.total_lot_ttc)}</Cel>
           <div style={{ flex: C.act }} />
         </Row>
       )}
+      {lotDepasseMarge(lot, marge) && <MentionPrefecture lot={lot} marge={marge} />}
     </div>
   )
 }
 
 // ─── Ligne totaux ─────────────────────────────────────────────────────────────
 
-function TotalsRow({ totaux }) {
+function TotalsRow({ totaux, marge }) {
   const { marches_base_ht, total_aleas_ht, total_adaptation_ht, total_mo_ht, total_general_ht, total_general_ttc, delta_pct } = totaux
   return (
     <div style={{
@@ -999,11 +1063,11 @@ function TotalsRow({ totaux }) {
       <div style={{ flex: C.mo, textAlign: 'right', fontSize: 13, fontWeight: 500, color: '#1B3A5C' }}>
         {total_mo_ht ? (total_mo_ht > 0 ? '+' : '') + euro(total_mo_ht) : '—'}
       </div>
-      <div style={{ flex: C.ht, textAlign: 'right', fontSize: 14, fontWeight: 500, color: colorDelta(delta_pct) }}>
+      <div style={{ flex: C.ht, textAlign: 'right', fontSize: 14, fontWeight: 500, color: colorDelta(delta_pct, marge) }}>
         {euro(total_general_ht) ?? '—'}
       </div>
-      <div style={{ flex: C.pct, textAlign: 'right', fontSize: 13, fontWeight: 500, color: colorDelta(delta_pct) }}>
-        {marches_base_ht > 0 ? pct(delta_pct) : '—'}
+      <div style={{ flex: C.pct, textAlign: 'right', fontSize: 13, fontWeight: 500 }}>
+        {marches_base_ht > 0 ? <PourcentMarge valeur={delta_pct} marge={marge} taille={13} /> : '—'}
       </div>
       <div style={{ flex: C.ttc, textAlign: 'right', fontSize: 12, color: '#5E5854' }}>
         {euro(total_general_ttc)}
@@ -1020,13 +1084,16 @@ function TotalsRow({ totaux }) {
 export default function FinancierChantierModule({ lectureSeule = false, peutModifierFiche = true }) {
   const { affaireId } = useParams()
   const navigate = useNavigate()
-  const { affaire, loading: affaireLoading } = useAffaire(affaireId)
+  const { affaire, loading: affaireLoading, refetch: refetchAffaire } = useAffaire(affaireId)
   const {
     tableau, suivi, situationsDisponibles, loading: tableauLoading, addLigne, updateLigne, deleteLigne, suppressions, annulerSuppression, basculerComptee, refetch: refetchFinancier,
     joindreDevis, retirerDevis, lireDevis,
     ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche,
   } = useSuiviFinancier(affaireId, affaire)
   const { lots, totaux } = tableau
+  const marge = margeAdmissible(affaire)
+  const lotsAuDela = lotsAuDelaDeLaMarge(lots, marge)
+  const [margeOuverte, setMargeOuverte] = useState(false)
   const { ftms, createFtm, updateFtm, deleteFtm } = useFtm(affaireId)
   const loading = affaireLoading || tableauLoading
 
@@ -1206,6 +1273,17 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   // Stable : la fenêtre s'abonne à Échap avec elle
   const fermerExportPdf = useCallback(() => setExportPdfOuvert(false), [])
 
+  // Écriture comptée : un refus RLS (fiche réservée au responsable) ne rend
+  // pas d'erreur, il ne touche aucune ligne
+  const enregistrerMarge = async (valeur) => {
+    const { data, error } = await supabase.from('affaires')
+      .update({ marge_plus_values_pct: valeur }).eq('id', affaireId).select('id')
+    if (error) return { error }
+    if (!data?.length) return { error: { message: 'seul le responsable de l’affaire peut modifier ce réglage.' } }
+    await refetchAffaire()
+    return { error: null }
+  }
+
   const handleSaveAffaire = async (data) => {
     await supabase.from('affaires').update(data).eq('id', affaireId)
     setEditAffaireOpen(false)
@@ -1297,7 +1375,9 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
 
         {/* Chiffres clés et paramètres, sur une bande */}
         <Bandeau totaux={totaux} affaire={affaire} tva={tva}
-          onModifier={!lectureSeule && peutModifierFiche ? () => setEditAffaireOpen(true) : null} />
+          onModifier={!lectureSeule && peutModifierFiche ? () => setEditAffaireOpen(true) : null}
+          marge={marge} nbAuDela={lotsAuDela.length}
+          onModifierMarge={!lectureSeule && peutModifierFiche ? () => setMargeOuverte(true) : null} />
 
         {/* Onglets à gauche, actions à droite : une seule rangée */}
         <div className="no-print" style={{
@@ -1448,6 +1528,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
                 <LotSection
                   key={lot.id}
                   lot={lot}
+                  marge={marge}
                   filter={filter}
                   onAdd={lectureSeule ? undefined : handleAdd}
                   onEdit={lectureSeule ? undefined : handleEdit}
@@ -1466,7 +1547,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
         </div>
 
         {/* Totaux sticky */}
-        {lots.length > 0 && <TotalsRow totaux={totaux} />}
+        {lots.length > 0 && <TotalsRow totaux={totaux} marge={marge} />}
         </>}
       </div>
 
@@ -1501,6 +1582,15 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
         situationsDisponibles={situationsDisponibles}
         onExportExcel={lotsReels.length > 0 ? () => { exporterExcel(); fermerExportPdf() } : undefined}
       />
+
+      {margeOuverte && (
+        <ModaleMarge
+          marge={marge}
+          lotsAuDela={lotsAuDela.map(l => ({ id: l.id, libelle: `${libelleNumeroLot(l)} (${pct(l.delta_pct)})` }))}
+          onEnregistrer={enregistrerMarge}
+          onFermer={() => setMargeOuverte(false)}
+        />
+      )}
 
       {editAffaireOpen && affaire && (
         <AffaireFormModal

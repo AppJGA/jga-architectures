@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 1997 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
+npm test         # 2016 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -192,7 +192,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 88 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 90 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -1650,6 +1650,19 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   TVA sur une seule bande (`Bandeau` / `Chiffre`, l'alerte des aléas colore
   leur chiffre au lieu d'ajouter une rangée, le seuil y est rappelé), puis
   onglets et actions sur une seule rangée. Ne pas y rajouter de rangée.
+  **Marge admissible des plus-values** (migration 090,
+  `affaires.marge_plus_values_pct`, 15 % par défaut, vide = sans limite ;
+  `margeLogique.js`, testé dans `tests/financier-marge.test.js`) : comparée
+  au % de chaque lot (`delta_pct` : lignes comptées / marché de base) ;
+  au-delà (strictement), le % passe en orange avec le symbole de la
+  préfecture (`Landmark`) et une rangée « À faire passer en commission de
+  préfecture » sous le sous-total, à l'écran et dans le PDF (option
+  `prefecture`, note de la marge sous le tableau). En deçà, une plus-value
+  est d'une teinte neutre : l'orange est réservé au dépassement. Réglée
+  depuis la bande des chiffres (« Marge 15 % », `ModaleMarge`, sous « TVA »
+  — deux lignes dans la même hauteur), par qui peut modifier la fiche ;
+  écriture comptée (un refus RLS ne rend pas d'erreur). Sans la 090 : 15 %,
+  non modifiable.
 - **Situations** (`OngletSituations.jsx`) : une colonne par situation
   (`situations`, numéro unique par affaire, date facultative), **ajoutée
   une à une** — jamais de colonnes vides d'avance (demande de l'agence).

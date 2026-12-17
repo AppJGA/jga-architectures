@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Gauge, AlertTriangle } from 'lucide-react'
+import { ArrowRight, Gauge, AlertTriangle, ReceiptEuro, Bell } from 'lucide-react'
 import { IconePortail, IconeBoiteOutils, IconeCarnet, IconeGestionAgence } from '../shared/icones/IconesAffaire'
 import { useAuth } from '../core/auth/useAuth'
 import { supabase } from '../core/supabase/client'
 import { stockageTotal } from '../admin/gestionAppDonnees'
 import { alerteAccueil } from '../admin/gestionAppLogique'
+import { useCompteFacturation } from '../facturation/useCompteFacturation'
 
 // Entrées d'accueil. `accent` sert au liseré du haut, aux cercles pulsés et à
 // la mention « Ouvrir » ; `bordure` est la couleur de bord au survol.
@@ -59,6 +60,19 @@ const MODULES = [
   },
   {
     numero: '05',
+    label: 'Facturation',
+    description: 'Rendus d’études et réceptions de chantier à facturer, toutes affaires.',
+    path: '/facturation',
+    // Personnel administratif, associés et administrateur (migration 091)
+    facturation: true,
+    Icon: ReceiptEuro,
+    accent: '#2F6F73',
+    bordure: '#8CC3C1',
+    gradient: 'linear-gradient(135deg, #2F6F73 0%, #8CC3C1 100%)',
+    halo: 'rgba(47,111,115,0.14)',
+  },
+  {
+    numero: '06',
     label: "Gestion de l'application",
     description: 'Stockage, comptes et santé de l’application.',
     path: '/gestion-application',
@@ -74,7 +88,8 @@ const MODULES = [
 
 // Quatre bulles (un associé) : une ligne sur grand écran, sinon deux par deux —
 // la grille automatique en mettait trois, et la quatrième seule dessous.
-// Cinq (l'administrateur) : une ligne si la place le permet, sinon 3 + 2.
+// Cinq (un associé avec la facturation) : une ligne si la place le permet,
+// sinon 3 + 2. Six (l'administrateur) : trois et trois.
 function useLargeurSuffit(minPx) {
   const requete = `(min-width: ${minPx}px)`
   const [ok, setOk] = useState(() => window.matchMedia?.(requete).matches ?? true)
@@ -214,9 +229,15 @@ function CarteModule({ module, rang, reduit, onOpen, alerte = null }) {
         <div style={{ fontSize: 13, lineHeight: 1.5, color: '#9C9591', textWrap: 'pretty' }}>
           {module.description}
         </div>
-        {alerte && (
+        {alerte && !alerte.duModule && (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 4, padding: '4px 8px', fontSize: 12, fontWeight: 600, color: '#C2410C', background: '#FFF7ED', border: '0.5px solid #FDBA74' }}>
             <AlertTriangle size={13} /> {alerte.texte}
+          </div>
+        )}
+        {/* Un rappel propre à la bulle (facturations à lancer) : de sa couleur */}
+        {alerte?.duModule && (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 4, padding: '4px 8px', fontSize: 12, fontWeight: 600, color: 'white', background: module.accent }}>
+            <Bell size={13} /> {alerte.texte}
           </div>
         )}
       </div>
@@ -244,11 +265,13 @@ function CarteModule({ module, rang, reduit, onOpen, alerte = null }) {
 
 export default function HomePage() {
   const navigate = useNavigate()
-  const { user, estAgence, accesGestion, estAdmin } = useAuth()
+  const { user, estAgence, accesGestion, estAdmin, accesFacturation } = useAuth()
   const quatreDeFront = useLargeurSuffit(1100)
   const cinqDeFront = useLargeurSuffit(1380)
   const troisDeFront = useLargeurSuffit(900)
-  const visibles = MODULES.filter(m => (estAgence || m.exterieur) && (!m.associe || accesGestion === true) && (!m.admin || estAdmin))
+  const visibles = MODULES.filter(m => (estAgence || m.exterieur) && (!m.associe || accesGestion === true) && (!m.admin || estAdmin) && (!m.facturation || accesFacturation === true))
+  // Facturations à lancer : la bulle les annonce
+  const aFacturer = useCompteFacturation()
   // Le stockage gratuit se remplit : l'administrateur le voit dès l'accueil
   const [alerte, setAlerte] = useState(null)
   useEffect(() => {
@@ -377,7 +400,9 @@ export default function HomePage() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: visibles.length === 5
+            gridTemplateColumns: visibles.length === 6
+              ? (troisDeFront ? 'repeat(3, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(min(100%, 268px), 1fr))')
+              : visibles.length === 5
               ? (cinqDeFront ? 'repeat(5, minmax(0, 1fr))' : troisDeFront ? 'repeat(3, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(min(100%, 268px), 1fr))')
               : visibles.length === 4
                 ? (quatreDeFront ? 'repeat(4, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))')
@@ -393,7 +418,9 @@ export default function HomePage() {
               rang={rang}
               reduit={reduit}
               onOpen={() => navigate(module.path)}
-              alerte={module.admin ? alerte : null}
+              alerte={module.admin ? alerte
+                : module.facturation && aFacturer ? { duModule: true, texte: `${aFacturer} facturation${aFacturer > 1 ? 's' : ''} à lancer` }
+                  : null}
             />
           ))}
         </div>

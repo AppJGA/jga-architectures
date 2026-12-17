@@ -46,24 +46,34 @@ export async function chargerCalendrier() {
 
 const TABLE_JALONS = { etude: 'planning_etude_jalons', chantier: 'planning_jalons' }
 
-// Sans la migration 070, pas de colonne `fixe_direction` : le jalon part sans
-const colonneAbsente = (error) => /fixe_direction/.test(error?.message ?? '') && ['PGRST204', '42703'].includes(error?.code)
+// Sans la migration 070, pas de colonne `fixe_direction` ; sans la 091, pas
+// de `a_facturer` : le jalon part sans la colonne qui manque
+const COLONNES_FACULTATIVES = ['fixe_direction', 'a_facturer']
+const colonneAbsente = (error) => ['PGRST204', '42703'].includes(error?.code)
+  ? COLONNES_FACULTATIVES.find((c) => (error?.message ?? '').includes(c)) ?? null
+  : null
 
 async function ecrireJalon(requete, champs) {
   let reponse = await requete(champs)
-  if (colonneAbsente(reponse.error)) {
-    const sans = { ...champs }
-    delete sans.fixe_direction
+  const sans = { ...champs }
+  for (let essai = 0; essai < COLONNES_FACULTATIVES.length; essai++) {
+    const colonne = colonneAbsente(reponse.error)
+    if (!colonne || !(colonne in sans)) break
+    delete sans[colonne]
     reponse = await requete(sans)
   }
   if (reponse.error) throw reponse.error
   return reponse.data
 }
 
-/** `champs` : { libelle, couleur, date } — à l'étude, la semaine de la date. */
-const champsJalon = (origine, { libelle, couleur, date, semaineAnnee }) => ({
+/**
+ * `champs` : { libelle, couleur, date, aFacturer } — à l'étude, la semaine de
+ * la date. `aFacturer` indéfini : la case n'est pas envoyée (base sans la 091).
+ */
+const champsJalon = (origine, { libelle, couleur, date, semaineAnnee, aFacturer }) => ({
   label: libelle, couleur,
   ...(origine === 'etude' ? { semaine: semaineAnnee.semaine, annee: semaineAnnee.annee } : { date }),
+  ...(aFacturer === undefined ? {} : { a_facturer: aFacturer }),
 })
 
 export async function creerJalon(affaireId, origine, valeurs) {
@@ -112,5 +122,11 @@ export async function listerComptesAgence() {
 /** Seul un associé désigne ou retire un associé (migration 067, fonction en base). */
 export async function designerAssocie(compte, valeur) {
   const { error } = await supabase.rpc('designer_associe', { compte, valeur })
+  if (error) throw error
+}
+
+/** Personnel administratif (bulle « Facturation », migration 091) : désigné par un associé ou l'administrateur. */
+export async function designerAdministratif(compte, valeur) {
+  const { error } = await supabase.rpc('designer_administratif', { compte, valeur })
   if (error) throw error
 }

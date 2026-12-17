@@ -1,4 +1,5 @@
 import { useMemo, useRef, useCallback, useState, useEffect, useLayoutEffect } from 'react'
+import { IconeFacturation } from '../../../shared/planning/CaseFacturation'
 import { GitBranch } from 'lucide-react'
 import { MenuRadial, EditionBarre, BandeauLien } from '../../../shared/planning/MenuRadial'
 import { MarqueNotion } from '../../../shared/notion/MarqueNotion'
@@ -1671,7 +1672,7 @@ export function GanttTimeline({
                 position: 'absolute', left: x - 10, width: 22, top: 0, bottom: 0,
                 zIndex: 15, pointerEvents: drawMode || resume ? 'none' : 'auto', cursor: resume ? 'default' : 'pointer',
               }}
-              title={`${jalon.label} — ${new Date(jalon.date + 'T00:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })}${jalon.ancre ? ' · accrochée à une barre' : ''}${jalon.fixe_direction ? ' · fixée par la direction' : ''}${jalon.notion ? ' · liée à Notion' : ''}${jalon.notionVerrou ? ' (plusieurs dates : à modifier dans Notion)' : ''}`}
+              title={`${jalon.label} — ${new Date(jalon.date + 'T00:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })}${jalon.ancre ? ' · accrochée à une barre' : ''}${jalon.fixe_direction ? ' · fixée par la direction' : ''}${jalon.a_facturer ? ' · facturation à lancer' : ''}${jalon.notion ? ' · liée à Notion' : ''}${jalon.notionVerrou ? ' (plusieurs dates : à modifier dans Notion)' : ''}`}
               onClick={(e) => { e.stopPropagation(); toucherJalon(jalon, labelTop, scrollRef?.current?.scrollTop ?? 0) }}
             >
               <div style={{
@@ -1689,6 +1690,7 @@ export function GanttTimeline({
                 boxShadow: '0 1px 4px rgba(0,0,0,0.15)', userSelect: 'none',
               }}>
                 {jalon.fixe_direction && <IconeDirection />}
+                {jalon.a_facturer && <IconeFacturation />}
                 {jalon.notion && <MarqueNotion size={10} title={jalon.notionVerrou ? 'Carte Notion à plusieurs dates · à modifier dans Notion' : 'Liée à une carte Notion'} />}
                 {jalon.ancre && <IconeLien />}
                 {jalon.label}

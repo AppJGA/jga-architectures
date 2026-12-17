@@ -24,9 +24,10 @@ const typeGarde = (userId) => lireGarde(userId)?.type ?? null
 // null : jamais su sur cet appareil (profil pas encore lu)
 const associeGarde = (userId) => (typeof lireGarde(userId)?.associe === 'boolean' ? lireGarde(userId).associe : null)
 const adminGarde = (userId) => lireGarde(userId)?.admin === true
+const administratifGarde = (userId) => lireGarde(userId)?.administratif === true
 
-function garderType(userId, type, associe, admin) {
-  try { localStorage.setItem(CLE_TYPE, JSON.stringify({ id: userId, type, associe, admin })) } catch { /* navigation privée */ }
+function garderType(userId, type, associe, admin, administratif) {
+  try { localStorage.setItem(CLE_TYPE, JSON.stringify({ id: userId, type, associe, admin, administratif })) } catch { /* navigation privée */ }
 }
 
 export function AuthProvider({ children }) {
@@ -92,8 +93,10 @@ export function AuthProvider({ children }) {
         const type = error || !data ? (typeGarde(user.id) ?? 'agence') : (data.type_compte ?? 'agence')
         const associe = error || !data ? (associeGarde(user.id) ?? false) : (data.est_associe === true && type === 'agence')
         const admin = error || !data ? adminGarde(user.id) : (data.est_admin === true && type === 'agence')
-        garderType(user.id, type, associe, admin)
-        setProfilCharge({ ...(data ?? { id: user.id }), type_compte: type, est_associe: associe, est_admin: admin })
+        // Personnel administratif (migration 091, bulle « Facturation »)
+        const administratif = error || !data ? administratifGarde(user.id) : (data.est_administratif === true && type === 'agence')
+        garderType(user.id, type, associe, admin, administratif)
+        setProfilCharge({ ...(data ?? { id: user.id }), type_compte: type, est_associe: associe, est_admin: admin, est_administratif: administratif })
       })
     return () => { abandon = true }
   }, [user])
@@ -111,6 +114,10 @@ export function AuthProvider({ children }) {
   const estAdmin = !user ? false : (profil ? profil.est_admin === true : adminGarde(user.id))
   // Qui entre dans Gestion d'agence ; null tant qu'on ne sait pas
   const accesGestion = estAssocie === true || estAdmin ? true : estAssocie
+  // Personnel administratif (migration 091) : la bulle « Facturation », que
+  // les associés et l'administrateur ouvrent aussi ; null tant qu'on ne sait pas
+  const estAdministratif = !user ? false : (profil ? profil.est_administratif === true : administratifGarde(user.id))
+  const accesFacturation = estAdministratif || accesGestion === true ? true : accesGestion
 
   const signIn = (email, password) =>
     supabase.auth.signInWithPassword({ email, password })
@@ -124,7 +131,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, profil, estAgence, estAssocie, estAdmin, accesGestion, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, loading, profil, estAgence, estAssocie, estAdmin, accesGestion, estAdministratif, accesFacturation, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   )

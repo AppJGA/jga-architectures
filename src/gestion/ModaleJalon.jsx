@@ -9,6 +9,7 @@ import { creerJalon, modifierJalon, supprimerJalon } from './gestionDonnees'
 import { MarqueNotion } from '../shared/notion/MarqueNotion'
 import { creerEcheanceNotionSeule, modifierEcheanceNotionSeule, supprimerEcheanceNotionSeule, lienCarte } from '../shared/notion/echeancesNotion'
 import { ACCENT } from './manifest'
+import { CaseFacturation } from '../shared/planning/CaseFacturation'
 
 // ─── Jalon posé depuis le calendrier des rendus ──────────────────────────────
 //
@@ -40,6 +41,9 @@ export function ModaleJalon({ evenement = null, affaires, dateInitiale, onFermer
   const [libelle, setLibelle] = useState(evenement?.libelle ?? '')
   const [date, setDate] = useState(evenement?.date ?? dateInitiale ?? '')
   const [couleur, setCouleur] = useState(evenement?.couleur ?? COULEURS[0])
+  // Case « à facturer » (migration 091) ; une échéance lue sans la colonne
+  // (base sans la 091) ne l'envoie pas, sauf si on la coche
+  const [aFacturer, setAFacturer] = useState(evenement?.aFacturer === true)
   const [enCours, setEnCours] = useState(false)
   const [erreur, setErreur] = useState(null)
   const [aSupprimer, setASupprimer] = useState(false)
@@ -74,7 +78,10 @@ export function ModaleJalon({ evenement = null, affaires, dateInitiale, onFermer
   const enregistrer = async () => {
     if (!pret) return
     setEnCours(true); setErreur(null)
-    const valeurs = { libelle: libelle.trim(), couleur, date, semaineAnnee: semaine }
+    const valeurs = {
+      libelle: libelle.trim(), couleur, date, semaineAnnee: semaine,
+      aFacturer: aFacturer || (evenement && evenement.aFacturer !== undefined) ? aFacturer : undefined,
+    }
     try {
       if (horsApp && creation) await creerEcheanceNotionSeule({ numero: affaireChoisie.numero, reference: affaireChoisie.reference, libelle: libelle.trim(), date })
       else if (horsApp) await modifierEcheanceNotionSeule(evenement.notion.ligne, { libelle: libelle.trim(), date })
@@ -155,6 +162,10 @@ export function ModaleJalon({ evenement = null, affaires, dateInitiale, onFermer
               ))}
             </div>
           </div>
+          )}
+
+          {!horsApp && (
+            <CaseFacturation coche={aFacturer} onChange={setAFacturer} desactivee={verrouNotion} />
           )}
 
           {evenement?.notion && (

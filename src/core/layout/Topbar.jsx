@@ -7,9 +7,14 @@ import { RetourContexte } from './retourContexte'
 import { useAuth } from '../auth/useAuth'
 import { supabase } from '../supabase/client'
 import { IconeGestionAgence } from '../../shared/icones/IconesAffaire'
+import { useCompteFacturation } from '../../facturation/useCompteFacturation'
+import { ACCENT as ACCENT_FACTURATION } from '../../facturation/constantes'
 
 export function Topbar() {
-  const { user, signOut, accesGestion } = useAuth()
+  const { user, signOut, accesGestion, accesFacturation } = useAuth()
+  // Facturations à lancer (migration 091) : la cloche les compte pour
+  // l'administration, les associés et l'administrateur, et mène au module
+  const aFacturer = useCompteFacturation()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const dansGestion = pathname.startsWith('/gestion-agence')
@@ -98,18 +103,36 @@ export function Topbar() {
             <span>Aller à la gestion d’agence</span>
           </button>
         )}
-        <button
-          style={{
-            display: 'flex', alignItems: 'center', gap: 6,
-            padding: '5px 12px', borderRadius: 3,
-            border: '0.5px solid rgba(0,0,0,0.12)', backgroundColor: 'white',
-            cursor: 'default', fontSize: 12, color: '#5E5854',
-          }}
-          tabIndex={-1}
-        >
-          <Bell size={14} strokeWidth={1.25} style={{ color: '#5E5854' }} />
-          <span>0</span>
-        </button>
+        {accesFacturation === true ? (
+          <button
+            type="button"
+            onClick={() => navigate('/facturation')}
+            title={aFacturer ? `${aFacturer} facturation${aFacturer > 1 ? 's' : ''} à lancer` : 'Suivi des facturations'}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: '5px 12px', borderRadius: 3, cursor: 'pointer', fontSize: 12,
+              border: aFacturer ? `1px solid ${ACCENT_FACTURATION}` : '0.5px solid rgba(0,0,0,0.12)',
+              backgroundColor: aFacturer ? ACCENT_FACTURATION : 'white',
+              color: aFacturer ? 'white' : '#5E5854', fontWeight: aFacturer ? 600 : 400,
+            }}
+          >
+            <Bell size={14} strokeWidth={aFacturer ? 2 : 1.25} />
+            <span>{aFacturer ?? 0}</span>
+          </button>
+        ) : (
+          <button
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: '5px 12px', borderRadius: 3,
+              border: '0.5px solid rgba(0,0,0,0.12)', backgroundColor: 'white',
+              cursor: 'default', fontSize: 12, color: '#5E5854',
+            }}
+            tabIndex={-1}
+          >
+            <Bell size={14} strokeWidth={1.25} style={{ color: '#5E5854' }} />
+            <span>0</span>
+          </button>
+        )}
 
         <button
           onClick={signOut}

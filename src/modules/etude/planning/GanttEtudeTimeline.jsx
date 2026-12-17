@@ -1,4 +1,5 @@
 import { useMemo, useRef, useCallback, useState, useEffect, useLayoutEffect } from 'react'
+import { IconeFacturation } from '../../../shared/planning/CaseFacturation'
 import { GitBranch } from 'lucide-react'
 import { MenuRadial, EditionBarre, BandeauLien } from '../../../shared/planning/MenuRadial'
 import { MarqueNotion } from '../../../shared/notion/MarqueNotion'
@@ -956,7 +957,7 @@ export function GanttEtudeTimeline({
                 position: 'absolute', left: j.left - 10, width: 22, top: 0, bottom: 0,
                 zIndex: 15, pointerEvents: drawMode ? 'none' : 'auto', cursor: 'pointer',
               }}
-              title={`${j.label} — S${j.semaine} ${j.annee}${j.ancre ? ' · accrochée à une barre' : ''}${j.fixe_direction ? ' · fixée par la direction' : ''}${j.notion ? ' · liée à Notion' : ''}${j.notionVerrou ? ' (plusieurs dates : à modifier dans Notion)' : ''}`}
+              title={`${j.label} — S${j.semaine} ${j.annee}${j.ancre ? ' · accrochée à une barre' : ''}${j.fixe_direction ? ' · fixée par la direction' : ''}${j.a_facturer ? ' · facturation à lancer' : ''}${j.notion ? ' · liée à Notion' : ''}${j.notionVerrou ? ' (plusieurs dates : à modifier dans Notion)' : ''}`}
               onClick={(e) => { e.stopPropagation(); toucherJalon(j, scrollRef?.current?.scrollTop ?? 0) }}
             >
               <div style={{
@@ -972,6 +973,7 @@ export function GanttEtudeTimeline({
                 userSelect: 'none',
               }}>
                 {j.fixe_direction && <IconeDirection />}
+                {j.a_facturer && <IconeFacturation />}
                 {j.notion && <MarqueNotion size={10} title={j.notionVerrou ? 'Carte Notion à plusieurs dates · à modifier dans Notion' : 'Liée à une carte Notion'} />}
                 {j.ancre && <IconeLien />}
                 {j.label}

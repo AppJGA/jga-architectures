@@ -3,6 +3,7 @@ import { X, Flag, Pencil, Check, Trash2, Plus, Link2 } from 'lucide-react'
 import { MarqueNotion } from '../../../shared/notion/MarqueNotion'
 import { supabase } from '../../../core/supabase/client'
 import { estAncre } from '../../../shared/planning/ancrage'
+import { CaseFacturation } from '../../../shared/planning/CaseFacturation'
 
 const JALONS_SUGGERES = [
   "Mise hors d'eau / hors d'air",
@@ -70,6 +71,13 @@ function JalonRow({ jalon, onUpdate, onDelete, editionInitiale = false, verrou =
   const [draft, setDraft] = useState({ label: jalon.label, date: jalon.date, couleur: jalon.couleur })
   const [confirming, setConfirming] = useState(false)
   const [erreur, setErreur] = useState(null)
+
+  // La case « à facturer » (migration 091) s'enregistre tout de suite, sans
+  // passer par l'édition — elle se coche aussi sur une carte Notion verrouillée
+  const basculerFacturation = async (valeur) => {
+    const { error } = await onUpdate(jalon.id, { a_facturer: valeur })
+    setErreur(error ? `Modification impossible : ${error.message}` : null)
+  }
 
   const handleSave = async () => {
     if (!draft.label.trim() || !draft.date) return
@@ -160,6 +168,9 @@ function JalonRow({ jalon, onUpdate, onDelete, editionInitiale = false, verrou =
         </span>
       )}
       <span style={{ fontSize: 12, color: '#9C9591', flexShrink: 0 }}>{formatDate(jalon.date)}</span>
+      {'a_facturer' in jalon && (
+        <CaseFacturation compacte coche={!!jalon.a_facturer} onChange={basculerFacturation} />
+      )}
       {verrou && (
         <span title="Carte Notion à plusieurs dates" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#9C9591', flexShrink: 0 }}>
           <MarqueNotion size={11} /> à modifier dans Notion
@@ -202,7 +213,9 @@ export function JalonModal({ open, onClose, jalons, affaireId, onRefetch, jalonI
   const [newLabel, setNewLabel] = useState('')
   const [newDate, setNewDate] = useState('')
   const [newCouleur, setNewCouleur] = useState('#8B5CF6')
+  const [newFacturer, setNewFacturer] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [erreurAjout, setErreurAjout] = useState(null)
 
   const handleCreate = async (e) => {
     e.preventDefault()
@@ -213,11 +226,15 @@ export function JalonModal({ open, onClose, jalons, affaireId, onRefetch, jalonI
       label: newLabel.trim(),
       date: newDate,
       couleur: newCouleur,
+      // Envoyée seulement cochée : une base sans la migration 091 refuserait la colonne
+      ...(newFacturer ? { a_facturer: true } : {}),
     }])
+    setErreurAjout(error ? (/a_facturer/.test(error.message) ? 'La case « facturation » demande la migration 091 dans Supabase.' : `Ajout impossible : ${error.message}`) : null)
     if (!error) {
       setNewLabel('')
       setNewDate('')
       setNewCouleur('#8B5CF6')
+      setNewFacturer(false)
       await onRefetch()
     }
     setSaving(false)
@@ -329,6 +346,10 @@ export function JalonModal({ open, onClose, jalons, affaireId, onRefetch, jalonI
                 <Plus size={13} /> Ajouter
               </button>
             </div>
+            <div style={{ marginTop: 8 }}>
+              <CaseFacturation coche={newFacturer} onChange={setNewFacturer} />
+            </div>
+            {erreurAjout && <p role="alert" style={{ fontSize: 11, color: '#B8412C', margin: '4px 0 0' }}>{erreurAjout}</p>}
           </form>
         </div>
       </div>

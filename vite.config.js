@@ -48,6 +48,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Notifications de la bulle « Facturation » (push, appui) : Workbox
+        // ne les gère pas, ce petit fichier de public/ s'en charge
+        importScripts: ['/push-sw.js'],
         navigateFallback: '/index.html',
         // Liens courts des PDF diffusés (/pdf/<code>) et fonctions serveur :
         // jamais l'app à leur place, même installée

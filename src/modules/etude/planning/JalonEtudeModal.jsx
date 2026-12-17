@@ -4,6 +4,7 @@ import { MarqueNotion } from '../../../shared/notion/MarqueNotion'
 import { supabase } from '../../../core/supabase/client'
 import { getWeekStart, normaliserSemaine } from './types'
 import { estAncre } from '../../../shared/planning/ancrage'
+import { CaseFacturation } from '../../../shared/planning/CaseFacturation'
 
 const JALONS_SUGGERES = [
   "Validation ESQ",
@@ -65,6 +66,14 @@ function JalonRow({ jalon, onUpdate, onDelete, editionInitiale = false, verrou =
   const ancre = estAncre(jalon)
   const [draft, setDraft] = useState({ label: jalon.label, semaine: jalon.semaine, annee: jalon.annee, couleur: jalon.couleur })
   const [confirming, setConfirming] = useState(false)
+  const [erreur, setErreur] = useState(null)
+
+  // La case « à facturer » (migration 091) s'enregistre tout de suite, sans
+  // passer par l'édition — elle se coche aussi sur une carte Notion verrouillée
+  const basculerFacturation = async (valeur) => {
+    const resultat = await onUpdate(jalon.id, { a_facturer: valeur })
+    setErreur(resultat?.error ? `Modification impossible : ${resultat.error.message}` : null)
+  }
 
   const handleSave = async () => {
     if (!draft.label.trim() || !draft.semaine || !draft.annee) return
@@ -116,6 +125,7 @@ function JalonRow({ jalon, onUpdate, onDelete, editionInitiale = false, verrou =
   }
 
   return (
+    <>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '0.5px solid rgba(0,0,0,0.06)' }}>
       <div style={{ width: 12, height: 12, borderRadius: '50%', backgroundColor: jalon.couleur, flexShrink: 0 }} />
       <span style={{ flex: 1, fontSize: 13, fontWeight: 500, color: '#1F1B17', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -129,6 +139,9 @@ function JalonRow({ jalon, onUpdate, onDelete, editionInitiale = false, verrou =
       <span style={{ fontSize: 11, color: '#9C9591', flexShrink: 0 }}>
         S{jalon.semaine} {jalon.annee} · {fmtSemaine(jalon.semaine, jalon.annee)}
       </span>
+      {'a_facturer' in jalon && (
+        <CaseFacturation compacte coche={!!jalon.a_facturer} onChange={basculerFacturation} />
+      )}
       {verrou && (
         <span title="Carte Notion à plusieurs dates" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#9C9591', flexShrink: 0 }}>
           <MarqueNotion size={11} /> à modifier dans Notion
@@ -160,6 +173,8 @@ function JalonRow({ jalon, onUpdate, onDelete, editionInitiale = false, verrou =
         </>
       )}
     </div>
+    {erreur && <p style={{ fontSize: 11, color: '#B8412C', margin: '4px 0 0' }}>{erreur}</p>}
+    </>
   )
 }
 
@@ -168,7 +183,9 @@ export function JalonEtudeModal({ open, onClose, jalons, affaireId, onRefetch, j
   const [newSemaine, setNewSemaine] = useState('')
   const [newAnnee, setNewAnnee] = useState(new Date().getFullYear())
   const [newCouleur, setNewCouleur] = useState('#8B5CF6')
+  const [newFacturer, setNewFacturer] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [erreurAjout, setErreurAjout] = useState(null)
 
   const handleCreate = async (e) => {
     e.preventDefault()
@@ -181,17 +198,21 @@ export function JalonEtudeModal({ open, onClose, jalons, affaireId, onRefetch, j
       semaine,
       annee,
       couleur: newCouleur,
+      // Envoyée seulement cochée : une base sans la migration 091 refuserait la colonne
+      ...(newFacturer ? { a_facturer: true } : {}),
     }])
+    setErreurAjout(error ? (/a_facturer/.test(error.message) ? 'La case « facturation » demande la migration 091 dans Supabase.' : `Ajout impossible : ${error.message}`) : null)
     if (!error) {
-      setNewLabel(''); setNewSemaine(''); setNewCouleur('#8B5CF6')
+      setNewLabel(''); setNewSemaine(''); setNewCouleur('#8B5CF6'); setNewFacturer(false)
       await onRefetch()
     }
     setSaving(false)
   }
 
   const handleUpdate = async (id, changes) => {
-    await supabase.from('planning_etude_jalons').update(changes).eq('id', id)
+    const resultat = await supabase.from('planning_etude_jalons').update(changes).eq('id', id)
     await onRefetch()
+    return resultat
   }
 
   const handleDelete = async (id) => {
@@ -265,6 +286,10 @@ export function JalonEtudeModal({ open, onClose, jalons, affaireId, onRefetch, j
                 <Plus size={13} /> Ajouter
               </button>
             </div>
+            <div style={{ marginTop: 8 }}>
+              <CaseFacturation coche={newFacturer} onChange={setNewFacturer} />
+            </div>
+            {erreurAjout && <p role="alert" style={{ fontSize: 11, color: '#B8412C', margin: '4px 0 0' }}>{erreurAjout}</p>}
             {newSemaine && newAnnee && (
               <p style={{ fontSize: 11, color: '#9C9591', marginTop: 5 }}>
                 S{newSemaine} {newAnnee} → {fmtSemaine(newSemaine, newAnnee)}

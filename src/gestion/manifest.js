@@ -30,9 +30,9 @@ export const outilsGestion = [
   },
   {
     id: 'associes',
-    label: 'Associés',
+    label: 'Associés et accès',
     Icone: Users,
-    description: 'Qui a accès à la gestion d’agence',
+    description: 'Qui a accès à la gestion d’agence et au suivi des facturations',
     component: lazy(() => import('./Associes')),
   },
 ]

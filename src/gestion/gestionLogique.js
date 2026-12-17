@@ -49,13 +49,13 @@ export function rendus(jalonsChantier, jalonsEtude, affaires) {
   for (const j of jalonsChantier ?? []) {
     const affaire = parId.get(j.affaire_id)
     if (affaire && j.date) {
-      ev.push({ id: `chantier-${j.id}`, jalonId: j.id, date: j.date, libelle: j.label, couleur: j.couleur, affaire, origine: 'chantier', ancre: estAncre(j), fixeDirection: !!j.fixe_direction })
+      ev.push({ id: `chantier-${j.id}`, jalonId: j.id, date: j.date, libelle: j.label, couleur: j.couleur, affaire, origine: 'chantier', ancre: estAncre(j), fixeDirection: !!j.fixe_direction, aFacturer: j.a_facturer })
     }
   }
   for (const j of jalonsEtude ?? []) {
     const affaire = parId.get(j.affaire_id)
     if (affaire && j.semaine && j.annee) {
-      ev.push({ id: `etude-${j.id}`, jalonId: j.id, date: vendrediSemaineIso(j.semaine, j.annee), libelle: j.label, couleur: j.couleur, affaire, origine: 'etude', semaine: j.semaine, ancre: estAncre(j), fixeDirection: !!j.fixe_direction })
+      ev.push({ id: `etude-${j.id}`, jalonId: j.id, date: vendrediSemaineIso(j.semaine, j.annee), libelle: j.label, couleur: j.couleur, affaire, origine: 'etude', semaine: j.semaine, ancre: estAncre(j), fixeDirection: !!j.fixe_direction, aFacturer: j.a_facturer })
     }
   }
   return ev.sort((a, b) => a.date.localeCompare(b.date) || (a.affaire.code_affaire ?? '').localeCompare(b.affaire.code_affaire ?? ''))

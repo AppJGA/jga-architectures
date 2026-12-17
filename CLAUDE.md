@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2016 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier)
+npm test         # 2027 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -192,7 +192,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 90 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 91 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -215,7 +215,8 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
 - **Chaque partie a la couleur de sa bulle d'accueil** (demande de l'agence) :
   affaires en orange (vert au chantier, `--affaire-accent`), Boîte à outils
   en vert (`--jga-green`, `--jga-green-light`), Carnet d'adresses en bleu
-  (`--jga-blueprint`), Gestion d'agence en violet (`#7A4E9C`). Un élément
+  (`--jga-blueprint`), Gestion d'agence en violet (`#7A4E9C`),
+  Facturation en bleu canard (`#2F6F73`). Un élément
   coloré d'une de ces parties prend sa couleur, jamais l'orange par défaut.
 - **Animations** : les `@keyframes` et les classes d'entrée vivent dans
   `src/index.css`, jamais inline — seul le `animation-delay` est inline. C'est
@@ -1487,6 +1488,49 @@ projection, mois précédent. `FONCTIONS_MISTRAL` sépare les deux fournisseurs 
 une ligne Mistral ne compte jamais dans les crédits Claude. Mistral a une API
 d'administration (`/v1/admin/usage`, clé d'administrateur) si un chiffre exact
 devenait nécessaire.
+
+## Facturation (`src/facturation/`)
+
+6ᵉ bulle de l'accueil, bleu canard `#2F6F73` (`constantes.js`), route
+`/facturation` gardée par `FacturationSeule` (`accesFacturation` :
+personnel **administratif**, associés, administrateur ; null tant que le
+profil n'est pas lu). Conception :
+`docs/superpowers/specs/2026-12-17-facturation-design.md`, migration 091.
+
+- **Case « à facturer »** sur les échéances des deux plannings
+  (`a_facturer`) : pastille de chaque ligne des fenêtres d'échéances et case
+  de l'ajout (`shared/planning/CaseFacturation.jsx`), € sur l'étiquette du
+  planning, case de la fenêtre d'échéance du calendrier des rendus. Envoyée
+  seulement cochée à la création (base sans la 091). Le déclencheur
+  `jalons_modifie_le` ignore ce seul changement (Notion : « la plus récente
+  l'emporte »).
+- **Statut « Administratif »** (`profiles.est_administratif`) : interrupteur
+  de la page « Associés et accès » (`designer_administratif`, associés et
+  administrateur seulement). `AuthProvider` expose `estAdministratif` et
+  `accesFacturation`, gardés sur l'appareil comme les autres statuts.
+- **Règles pures** dans `facturationLogique.js` (testé, `tests/facturation.test.js`,
+  **partagé avec `api/facturations-du-jour.js`** : imports avec extension) :
+  jour prévu (date au chantier, **vendredi** de la semaine à l'étude), état
+  (le suivi décide, sinon « à facturer » dès le jour prévu), à notifier
+  (7 jours de rattrapage, jamais deux fois au même jour prévu), messages
+  (groupés au-delà de trois).
+- **Suivi** `facturation_suivi` : une ligne par échéance traitée (facturée /
+  ne pas facturer), copie du libellé et de la date — l'historique survit à
+  une case décochée ou une échéance supprimée (« hors planning »). Revenir à
+  « À facturer » supprime la ligne. Pas de règle `peut_modifier_affaire` :
+  l'administration n'est collaboratrice d'aucune affaire.
+- **Notifications** : cloche du bandeau et bulle (`useCompteFacturation`,
+  relu toutes les 10 min, au retour sur l'app et sur `jga-facturation-maj`).
+  Sur l'appareil : `public/push-sw.js` (chargé par Workbox, `importScripts`),
+  abonnement par `notificationsPush.js` (`abonner_facturation`, dans le
+  geste ; iPhone / iPad : app ajoutée à l'écran d'accueil), tâche Vercel
+  quotidienne `api/facturations-du-jour.js` (6 h UTC, `CRON_SECRET`, clé de
+  service, `web-push` 4 — **pas d'export par défaut** : `import * as`), et
+  « Envoyer un essai » (`POST ?essai=1`, jeton de l'utilisateur). Une
+  échéance n'est notée dans `facturation_notifications` que si un appareil
+  l'a reçue ; abonnement 404 / 410 retiré. Variables Vercel :
+  `VITE_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
+  `CRON_SECRET`.
 
 ## Échéances partagées avec Notion
 

@@ -13,6 +13,7 @@ const HomePage = lazy(() => import('../../pages/HomePage'))
 const CarnetAdresses = lazy(() => import('../../pages/CarnetAdressesPage'))
 const GestionAgence = lazy(() => import('../../gestion/GestionPage'))
 const GestionApplication = lazy(() => import('../../admin/GestionApplicationPage'))
+const Facturation = lazy(() => import('../../facturation/FacturationPage'))
 
 function Spinner() {
   return (
@@ -61,6 +62,14 @@ function AdminSeul({ children }) {
   return estAdmin ? children : <Navigate to="/home" replace />
 }
 
+// Facturation : personnel administratif, associés et administrateur
+// (migration 091). Tant que le profil n'est pas lu, on attend.
+function FacturationSeule({ children }) {
+  const { accesFacturation } = useAuth()
+  if (accesFacturation === null) return <Spinner />
+  return accesFacturation ? children : <Navigate to="/home" replace />
+}
+
 function PlaceholderSettings() {
   return (
     <div className="flex flex-col items-center justify-center py-24 gap-2" style={{ color: 'var(--jga-beige)' }}>
@@ -107,6 +116,7 @@ export function AppRouter() {
           <Route path="gestion-agence" element={<AssocieSeul><Wrap><GestionAgence /></Wrap></AssocieSeul>} />
           <Route path="gestion-agence/:outil" element={<AssocieSeul><Wrap><GestionAgence /></Wrap></AssocieSeul>} />
           <Route path="gestion-application" element={<AdminSeul><Wrap><GestionApplication /></Wrap></AdminSeul>} />
+          <Route path="facturation" element={<FacturationSeule><Wrap><Facturation /></Wrap></FacturationSeule>} />
           <Route path="heures" element={<AgenceSeule><Wrap><Heures /></Wrap></AgenceSeule>} />
 
           {/* Tools */}

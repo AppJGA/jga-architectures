@@ -23,12 +23,15 @@ import {
   aujourdhuiParis, echeancesFacturation, aNotifier, notificationsAEnvoyer, accesFacturationProfil, FENETRE_RATTRAPAGE,
 } from '../src/facturation/facturationLogique.js'
 
-const URL_BASE = process.env.VITE_SUPABASE_URL
-const CLE_PUBLIQUE_SUPABASE = process.env.VITE_SUPABASE_ANON_KEY
-const CLE_SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY
-const VAPID_PUBLIQUE = process.env.VITE_VAPID_PUBLIC_KEY
-const VAPID_PRIVEE = process.env.VAPID_PRIVATE_KEY
-const SECRET_TACHE = process.env.CRON_SECRET
+// Une clé collée dans Vercel avec une espace ou un retour à la ligne en
+// trop ferait échouer les en-têtes HTTP et la vérification des clés VAPID
+const variable = (nom) => (process.env[nom] ?? '').trim()
+const URL_BASE = variable('VITE_SUPABASE_URL')
+const CLE_PUBLIQUE_SUPABASE = variable('VITE_SUPABASE_ANON_KEY')
+const CLE_SERVICE = variable('SUPABASE_SERVICE_ROLE_KEY')
+const VAPID_PUBLIQUE = variable('VITE_VAPID_PUBLIC_KEY')
+const VAPID_PRIVEE = variable('VAPID_PRIVATE_KEY')
+const SECRET_TACHE = variable('CRON_SECRET')
 
 function lecteur(cle, jeton = cle) {
   const entetes = { apikey: cle, Authorization: `Bearer ${jeton}` }

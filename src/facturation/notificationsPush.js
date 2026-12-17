@@ -9,7 +9,7 @@
 
 import { supabase } from '../core/supabase/client'
 
-const CLE_PUBLIQUE = import.meta.env.VITE_VAPID_PUBLIC_KEY ?? ''
+const CLE_PUBLIQUE = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
 
 const appleMobile = () => /iPad|iPhone|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)

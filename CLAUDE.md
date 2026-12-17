@@ -1507,7 +1507,11 @@ profil n'est pas lu). Conception :
 - **Statut « Administratif »** (`profiles.est_administratif`) : interrupteur
   de la page « Associés et accès » (`designer_administratif`, associés et
   administrateur seulement). `AuthProvider` expose `estAdministratif` et
-  `accesFacturation`, gardés sur l'appareil comme les autres statuts.
+  `accesFacturation`, gardés sur l'appareil comme les autres statuts. Le
+  personnel administratif **seul** (ni associé, ni administrateur) ne voit
+  pas la Boîte à outils (`accesOutils` : bulle, icône de la barre latérale,
+  routes `/tools` renvoyées à l'accueil — `OutilsPermis`), à la demande de
+  l'agence.
 - **Règles pures** dans `facturationLogique.js` (testé, `tests/facturation.test.js`,
   **partagé avec `api/facturations-du-jour.js`** : imports avec extension) :
   jour prévu (date au chantier, **vendredi** de la semaine à l'étude), état

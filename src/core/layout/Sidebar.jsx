@@ -80,7 +80,7 @@ function Separator() {
 }
 
 export function Sidebar() {
-  const { estAgence } = useAuth()
+  const { estAgence, accesOutils } = useAuth()
   return (
     <aside
       style={{
@@ -99,7 +99,7 @@ export function Sidebar() {
         <NavIcon key={item.path} {...item} />
       ))}
 
-      {estAgence && (
+      {estAgence && accesOutils && (
         <>
           <Separator />
           <NavIcon icon={IconeBoiteOutils} path="/tools" label="Boîte à outils" isTools />

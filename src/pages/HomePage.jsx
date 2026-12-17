@@ -28,6 +28,8 @@ const MODULES = [
     label: 'Boîte à outils',
     description: 'Rastérisation, analyseur, saisie des heures.',
     path: '/tools',
+    // Masquée au personnel administratif seul (`accesOutils`)
+    outils: true,
     Icon: IconeBoiteOutils,
     accent: '#2A8A4E',
     bordure: '#8BC34A',
@@ -265,11 +267,11 @@ function CarteModule({ module, rang, reduit, onOpen, alerte = null }) {
 
 export default function HomePage() {
   const navigate = useNavigate()
-  const { user, estAgence, accesGestion, estAdmin, accesFacturation } = useAuth()
+  const { user, estAgence, accesGestion, estAdmin, accesFacturation, accesOutils } = useAuth()
   const quatreDeFront = useLargeurSuffit(1100)
   const cinqDeFront = useLargeurSuffit(1380)
   const troisDeFront = useLargeurSuffit(900)
-  const visibles = MODULES.filter(m => (estAgence || m.exterieur) && (!m.associe || accesGestion === true) && (!m.admin || estAdmin) && (!m.facturation || accesFacturation === true))
+  const visibles = MODULES.filter(m => (estAgence || m.exterieur) && (!m.associe || accesGestion === true) && (!m.admin || estAdmin) && (!m.facturation || accesFacturation === true) && (!m.outils || accesOutils))
   // Facturations à lancer : la bulle les annonce
   const aFacturer = useCompteFacturation()
   // Le stockage gratuit se remplit : l'administrateur le voit dès l'accueil

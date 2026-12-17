@@ -118,6 +118,9 @@ export function AuthProvider({ children }) {
   // les associés et l'administrateur ouvrent aussi ; null tant qu'on ne sait pas
   const estAdministratif = !user ? false : (profil ? profil.est_administratif === true : administratifGarde(user.id))
   const accesFacturation = estAdministratif || accesGestion === true ? true : accesGestion
+  // Le personnel administratif seul (ni associé, ni administrateur) n'a pas
+  // l'usage de la boîte à outils : elle lui est masquée (demande de l'agence)
+  const accesOutils = !(estAdministratif && estAssocie !== true && !estAdmin)
 
   const signIn = (email, password) =>
     supabase.auth.signInWithPassword({ email, password })
@@ -131,7 +134,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, profil, estAgence, estAssocie, estAdmin, accesGestion, estAdministratif, accesFacturation, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, loading, profil, estAgence, estAssocie, estAdmin, accesGestion, estAdministratif, accesFacturation, accesOutils, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   )

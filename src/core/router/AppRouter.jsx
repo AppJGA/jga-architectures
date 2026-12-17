@@ -62,6 +62,12 @@ function AdminSeul({ children }) {
   return estAdmin ? children : <Navigate to="/home" replace />
 }
 
+// Boîte à outils : masquée au personnel administratif seul (demande de l'agence)
+function OutilsPermis({ children }) {
+  const { accesOutils } = useAuth()
+  return accesOutils ? children : <Navigate to="/home" replace />
+}
+
 // Facturation : personnel administratif, associés et administrateur
 // (migration 091). Tant que le profil n'est pas lu, on attend.
 function FacturationSeule({ children }) {
@@ -120,12 +126,12 @@ export function AppRouter() {
           <Route path="heures" element={<AgenceSeule><Wrap><Heures /></Wrap></AgenceSeule>} />
 
           {/* Tools */}
-          <Route path="tools" element={<AgenceSeule><ToolsPage /></AgenceSeule>} />
+          <Route path="tools" element={<AgenceSeule><OutilsPermis><ToolsPage /></OutilsPermis></AgenceSeule>} />
           {tools.map(tool => (
             <Route
               key={tool.id}
               path={`tools/${tool.path}`}
-              element={<AgenceSeule><Wrap><tool.component /></Wrap></AgenceSeule>}
+              element={<AgenceSeule><OutilsPermis><Wrap><tool.component /></Wrap></OutilsPermis></AgenceSeule>}
             />
           ))}
 

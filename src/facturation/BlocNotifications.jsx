@@ -19,7 +19,10 @@ export function BlocNotifications() {
   const [enCours, setEnCours] = useState(false)
   const [message, setMessage] = useState(null)
 
-  const relire = useCallback(() => etatNotifications().then(setEtat).catch(() => setEtat('impossible')), [])
+  // L'état relu réinscrit l'abonnement en base ; un échec s'affiche
+  const relire = useCallback(() => etatNotifications()
+    .then((r) => { setEtat(r.etat); if (r.erreur) setMessage({ ok: false, texte: r.erreur }) })
+    .catch(() => setEtat('impossible')), [])
   useEffect(() => { relire() }, [relire])
 
   const agir = async (action, reussite) => {

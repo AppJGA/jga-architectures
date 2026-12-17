@@ -22,18 +22,50 @@ async function enregistrement() {
   return Promise.race([navigator.serviceWorker.ready, delai])
 }
 
+/** L'abonnement du navigateur, s'il a été fait avec la clé actuelle (sinon il est défait : les envois échoueraient). */
+async function abonnementActuel(reg) {
+  const abonnement = await reg.pushManager.getSubscription()
+  if (!abonnement) return null
+  const cle = abonnement.options?.applicationServerKey
+  if (cle && !egales(new Uint8Array(cle), octetsDeCle(CLE_PUBLIQUE))) {
+    await abonnement.unsubscribe().catch(() => {})
+    return null
+  }
+  return abonnement
+}
+
+const egales = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
+
+/** Inscrit (ou réinscrit) l'abonnement en base, au compte connecté. */
+async function inscrire(abonnement) {
+  const { endpoint, keys } = abonnement.toJSON()
+  const { error } = await supabase.rpc('abonner_facturation', {
+    p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_appareil: nomAppareil(),
+  })
+  if (error) throw error
+}
+
 /**
- * @returns 'sans-cle' | 'installer' | 'impossible' | 'refusees' | 'actives' | 'inactives'
+ * L'état des notifications sur cet appareil. Un navigateur abonné est
+ * réinscrit en base à chaque lecture : « Activées » n'est jamais affiché
+ * pour un appareil que la tâche du matin ne connaîtrait pas.
+ * @returns { etat: 'sans-cle' | 'installer' | 'impossible' | 'refusees' | 'actives' | 'inactives', erreur? }
  */
 export async function etatNotifications() {
-  if (!CLE_PUBLIQUE) return 'sans-cle'
-  if (appleMobile() && !installee()) return 'installer'
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'impossible'
-  if (Notification.permission === 'denied') return 'refusees'
+  if (!CLE_PUBLIQUE) return { etat: 'sans-cle' }
+  if (appleMobile() && !installee()) return { etat: 'installer' }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { etat: 'impossible' }
+  if (Notification.permission === 'denied') return { etat: 'refusees' }
   const reg = await enregistrement()
-  if (!reg) return 'impossible'
-  const abonnement = await reg.pushManager.getSubscription()
-  return abonnement && Notification.permission === 'granted' ? 'actives' : 'inactives'
+  if (!reg) return { etat: 'impossible' }
+  const abonnement = await abonnementActuel(reg)
+  if (!abonnement || Notification.permission !== 'granted') return { etat: 'inactives' }
+  try {
+    await inscrire(abonnement)
+    return { etat: 'actives' }
+  } catch (e) {
+    return { etat: 'inactives', erreur: `Abonnement non enregistré : ${e?.message ?? e}` }
+  }
 }
 
 function octetsDeCle(base64) {
@@ -50,19 +82,24 @@ function nomAppareil() {
   return [systeme, navigateur].filter(Boolean).join(' · ')
 }
 
-/** À appeler dans le geste (toucher d'un bouton) : Safari l'exige pour demander l'autorisation. */
+/**
+ * À appeler dans le geste (toucher d'un bouton) : Safari l'exige pour
+ * demander l'autorisation. Si l'inscription en base échoue, l'abonnement du
+ * navigateur est défait : l'écran ne dit pas « Activées » à tort.
+ */
 export async function activerNotifications() {
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') throw new Error('Notifications refusées sur cet appareil : autorisez-les dans les réglages du navigateur.')
   const reg = await enregistrement()
   if (!reg) throw new Error('L’app n’est pas prête à recevoir des notifications (rechargez la page).')
-  const abonnement = (await reg.pushManager.getSubscription())
+  const abonnement = (await abonnementActuel(reg))
     ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: octetsDeCle(CLE_PUBLIQUE) })
-  const { endpoint, keys } = abonnement.toJSON()
-  const { error } = await supabase.rpc('abonner_facturation', {
-    p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_appareil: nomAppareil(),
-  })
-  if (error) throw error
+  try {
+    await inscrire(abonnement)
+  } catch (e) {
+    await abonnement.unsubscribe().catch(() => {})
+    throw new Error(`Abonnement non enregistré : ${e?.message ?? e}`, { cause: e })
+  }
 }
 
 export async function desactiverNotifications() {

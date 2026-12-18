@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2041 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2046 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -1691,7 +1691,14 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   toutes les rangées via le contexte `ColonnesTravaux`, et repris tel quel
   par le PDF (`regroupees` de `htmlSuiviFinancier`) ; la fenêtre d'export
   le règle aussi (même réglage, l'écran suit). Colonnes par
-  `colonnesTravaux`, cases par `valeurCase`. **Toutes les rangées du tableau
+  `colonnesTravaux`, cases par `valeurCase`. Même bouton pour la
+  **colonne %** (`pct`, regroupée par défaut : le % net avec l'alerte de
+  la marge ; séparée, % des plus-values et % des moins-values,
+  `pourcentsPlusMoins`, `CasesPourcent`) et pour la rangée **« Travaux
+  supplémentaires, toutes catégories »** sous le total général (`cumul`,
+  séparée par défaut : plus-values et moins-values cumulées avec leur %,
+  ou leur net ; `cumulPlusMoins`), écran et PDF. La marge de préfecture
+  se compare toujours au net. **Toutes les rangées du tableau
   partagent une grille** (`useGrille` : `minmax(0, …fr)`, même écart,
   même marge de 20 px, place de la barre de défilement réservée sur
   l'en-tête, la liste et le total par `scrollbar-gutter: stable`) : en

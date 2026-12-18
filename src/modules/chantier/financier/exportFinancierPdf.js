@@ -18,7 +18,7 @@ import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { nettoyerHtml, estVide } from '../../../shared/planning/export/texteRiche'
 import { MARGE_PAGE_MM, STYLE_APERCU } from '../../../shared/planning/export/miseEnPageExport'
 import { libelleGarantie, libelleTva, libelleSituation, formatPourcent } from './situationsLogique'
-import { ligneComptee, partsLigne, CATEGORIES_FINANCIER, colonnesTravaux, valeurCase, lireRegroupement } from './tableauLogique'
+import { ligneComptee, partsLigne, CATEGORIES_FINANCIER, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from './tableauLogique'
 
 export const ONGLETS_PDF = [
   { id: 'marches', libelle: 'Marchés et travaux supplémentaires' },
@@ -134,11 +134,33 @@ function casesPlusMoins(colonnes, pm, muet = false) {
   }).join('')
 }
 
+// Travaux supplémentaires toutes catégories, sous le total : plus-values et
+// moins-values séparées, ou leur net, comme à l'écran
+function ligneCumul(totaux, regroupees, nbColonnesTravaux, nbApres) {
+  const cumul = cumulPlusMoins(totaux.plus_moins)
+  const pcts = pourcentsPlusMoins(totaux.plus_moins, totaux.marches_base_ht)
+  const enPct = (v) => (totaux.marches_base_ht > 0 && v ? ` <span class="pct-cumul">(${signePct(v)})</span>` : '')
+  const montant = (libelle, v, p, classe) => `<span class="cumul-bloc"><span class="cumul-libelle">${libelle}</span> <span class="${v ? classe : 'muet'}">${euroSigne(v)}</span>${enPct(p)}</span>`
+  const contenu = regroupees.cumul
+    ? montant('Net', cumul.net, pcts.net, cumul.net < 0 ? 'mv' : 'pv')
+    : montant('Plus-values', cumul.plus, pcts.plus, 'pv') + montant('Moins-values', cumul.moins, pcts.moins, 'mv')
+  return `<tr class="cumul"><td colspan="2">Travaux supplémentaires, toutes catégories</td><td colspan="${nbColonnesTravaux}" class="m">${contenu}</td>${'<td></td>'.repeat(nbApres)}</tr>`
+}
+
 function blocMarches(tableau, affaire, options, regroupees) {
   const { lots, totaux } = tableau
   const colonnes = colonnesTravaux(regroupees)
-  const nbCol = 4 + colonnes.length + (options.ttc ? 1 : 0)
+  // Le % : une colonne (net) ou deux (plus-values, moins-values), comme à l'écran
+  const pctSepare = !regroupees.pct
+  const nbPct = pctSepare ? 2 : 1
+  const nbCol = 4 + colonnes.length + nbPct + (options.ttc ? 1 : 0)
   const marge = margeAdmissible(affaire)
+  const pctVides = '<td></td>'.repeat(nbPct)
+  const casesPct = (pm, marche) => {
+    const p = pourcentsPlusMoins(pm, marche)
+    if (!pctSepare) return `<td class="m">${marche > 0 ? pourcentMarge(p.net, marge) : '—'}</td>`
+    return `<td class="m pv">${p.plus ? signePct(p.plus) : ''}</td><td class="m mv">${p.moins ? signePct(p.moins) : ''}</td>`
+  }
   const lignesLot = (lot) => {
     const lignes = options.detailLignes
       ? lot.lignes.filter(l => options.refuses || ligneComptee(l))
@@ -150,7 +172,7 @@ function blocMarches(tableau, affaire, options, regroupees) {
       <td class="des">${e(l.intitule ?? '')} <span class="statut s-${e(l.statut)}">${e(STATUTS[l.statut] ?? '')}</span> <span class="cat">${e(CATEGORIES[l.categorie] ?? '')}</span>${l.statut !== 'refuse' && !ligneComptee(l) ? ' <span class="cat">non compté</span>' : ''}${referenceLigne(l, options)}</td>
       <td></td>
       ${casesPlusMoins(colonnes, { [l.categorie]: partsLigne(l) })}
-      <td></td><td></td>${options.ttc ? '<td></td>' : ''}
+      <td></td>${pctVides}${options.ttc ? '<td></td>' : ''}
     </tr>`).join('')
 
     const base = lot.marche_base_ht
@@ -159,7 +181,7 @@ function blocMarches(tableau, affaire, options, regroupees) {
         <td>${e(lot.entreprise?.raison_sociale ?? '—')}</td>
         ${casesPlusMoins(colonnes, null, true)}
         <td class="m"><b>${euro(lot.marche_base_ht)}</b></td>
-        <td class="m muet">base</td>
+        <td class="m muet" colspan="${nbPct}">base</td>
         ${options.ttc ? `<td class="m muet">${euro(lot.marche_base_ttc)}${lot.taux_tva_propre != null ? `<span class="ttc">TVA ${e(libelleTva(lot.taux_tva))}</span>` : ''}</td>` : ''}
       </tr>`
       : `<tr class="base vide"><td class="des" colspan="${nbCol}"><i>${nom}</i> — ${lot.sansLot ? 'à rattacher à un lot' : 'marché non renseigné'}</td></tr>`
@@ -171,7 +193,7 @@ function blocMarches(tableau, affaire, options, regroupees) {
         <td></td>
         ${casesPlusMoins(colonnes, lot.plus_moins)}
         <td class="m"><b>${euro(lot.total_lot_ht)}</b></td>
-        <td class="m">${pourcentMarge(lot.delta_pct, marge)}</td>
+        ${casesPct(lot.plus_moins, lot.marche_base_ht)}
         ${options.ttc ? `<td class="m muet">${euro(lot.total_lot_ttc)}</td>` : ''}
       </tr>`
       : ''
@@ -191,18 +213,19 @@ function blocMarches(tableau, affaire, options, regroupees) {
     <thead><tr>
       <th rowspan="2">Lot / Désignation</th><th rowspan="2">Entreprise</th>
       ${CATEGORIES_FINANCIER.map(cat => `<th colspan="${regroupees?.[cat] ? 1 : 2}" class="cat pm-debut">${e(ENTETES_CAT[cat])}</th>`).join('')}
-      <th rowspan="2" class="m">Total HT</th><th rowspan="2" class="m">%</th>${options.ttc ? '<th rowspan="2" class="m">Total TTC</th>' : ''}
+      <th rowspan="2" class="m">Total HT</th><th colspan="${nbPct}" class="cat pm-debut">%</th>${options.ttc ? '<th rowspan="2" class="m">Total TTC</th>' : ''}
     </tr><tr>
-      ${colonnes.map(({ sens }) => (sens === 'plus' ? '<th class="m pm-debut">+ Plus</th>' : sens === 'moins' ? '<th class="m">− Moins</th>' : '<th class="m pm-debut">Net</th>')).join('')}
+      ${colonnes.map(({ sens }) => (sens === 'plus' ? '<th class="m pm-debut">+ Plus</th>' : sens === 'moins' ? '<th class="m">− Moins</th>' : '<th class="c pm-debut">Net</th>')).join('')}
+      ${pctSepare ? '<th class="m pm-debut">+ Plus</th><th class="m">− Moins</th>' : '<th class="c pm-debut">Net</th>'}
     </tr></thead>
     ${lots.length ? lots.map(lignesLot).join('') : `<tbody><tr><td colspan="${nbCol}" class="vide">Aucun lot</td></tr></tbody>`}
     <tfoot><tr>
       <td>TOTAL GÉNÉRAL</td><td></td>
       ${casesPlusMoins(colonnes, totaux.plus_moins)}
       <td class="m">${euro(totaux.total_general_ht)}</td>
-      <td class="m">${totaux.marches_base_ht > 0 ? pourcentMarge(totaux.delta_pct, marge) : '—'}</td>
+      ${casesPct(totaux.plus_moins, totaux.marches_base_ht)}
       ${options.ttc ? `<td class="m">${euro(totaux.total_general_ttc)}</td>` : ''}
-    </tr></tfoot>
+    </tr>${ligneCumul(totaux, regroupees, colonnes.length, nbPct + 1 + (options.ttc ? 1 : 0))}</tfoot>
   </table>
   ${marge != null ? `<p class="note">Marge admissible des plus-values : ${e(libelleMarge(marge))} du marché de chaque lot.</p>` : ''}
 </section>`
@@ -412,6 +435,12 @@ const STYLE = `
   .c-ent { width: 12%; }
   th.cat { text-align: center; border-bottom: 0.5px solid #9C9591; padding-bottom: 0.8mm; }
   thead tr + tr th { padding-top: 1.8mm; }
+  .pv { color: #B8412C; }
+  .mv { color: #2A8A4E; }
+  tfoot tr.cumul td { border-top: 0.5px solid #CFCAC4; background: white; font-weight: normal; font-size: 7.5pt; color: #5E5854; }
+  tr.cumul .cumul-bloc { margin-left: 5mm; font-weight: bold; }
+  tr.cumul .cumul-libelle { font-size: 6.5pt; font-weight: bold; color: #9C9591; text-transform: uppercase; letter-spacing: 0.04em; }
+  tr.cumul .pct-cumul { font-weight: normal; color: #9C9591; }
   .pm-debut { border-left: 0.5px solid #E5E1DC; }
   tbody.lot { break-inside: avoid; }
   tr.base td { background: #FAFDF7; border-top: 0.5px solid #CFCAC4; }

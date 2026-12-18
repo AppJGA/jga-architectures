@@ -11,7 +11,13 @@ import {
 } from './exportFinancierPdf'
 import { CATEGORIES_FINANCIER } from './tableauLogique'
 
-const ENTETES_CATEGORIES = { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }
+// Ce qui se regroupe ou se sépare : les trois catégories, la rangée « toutes
+// catégories » sous le total, et le %
+const REGLAGES_COLONNES = [
+  ...CATEGORIES_FINANCIER.map(cle => ({ cle, libelle: { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }[cle] })),
+  { cle: 'cumul', libelle: 'Toutes catégories (sous le total)' },
+  { cle: 'pct', libelle: '% du marché' },
+]
 
 // ─── Fenêtre d'export PDF du suivi financier du chantier ────────────────────
 //
@@ -272,17 +278,17 @@ export function ExportFinancierModal({ open, onClose, affaire, tableau, suivi, s
               <div>
                 <label style={LABEL}>Plus-values et moins-values</label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {CATEGORIES_FINANCIER.map(cat => (
-                    <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#374151' }}>
-                      <span style={{ flex: 1 }}>{ENTETES_CATEGORIES[cat]}</span>
-                      <div style={{ width: 210 }}>
-                        <Bascule valeur={!!regroupees[cat]} onChange={(v) => { if (v !== !!regroupees[cat]) onBasculerRegroupement(cat) }}
-                          options={[{ valeur: false, label: '+ et − séparés' }, { valeur: true, label: 'Une colonne' }]} />
+                  {REGLAGES_COLONNES.map(({ cle, libelle }) => (
+                    <div key={cle} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#374151' }}>
+                      <span style={{ flex: 1 }}>{libelle}</span>
+                      <div style={{ width: 210, flexShrink: 0 }}>
+                        <Bascule valeur={!!regroupees[cle]} onChange={(v) => { if (v !== !!regroupees[cle]) onBasculerRegroupement(cle) }}
+                          options={[{ valeur: false, label: '+ et − séparés' }, { valeur: true, label: cle === 'cumul' ? 'Un montant' : 'Une colonne' }]} />
                       </div>
                     </div>
                   ))}
                 </div>
-                <p style={AIDE}>Le même réglage que les boutons à côté des titres du tableau.</p>
+                <p style={AIDE}>Le même réglage que les boutons du tableau (à côté des titres et du total).</p>
               </div>
             )}
 

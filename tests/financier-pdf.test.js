@@ -177,7 +177,8 @@ describe('plus-values et moins-values', () => {
     { id: 'm', lot_id: 'L2', categorie: 'aleas', statut: 'devis_valide', montant_ht: 1500, moins_value_ht: 500, ordre: 0, intitule: 'Devis mixte' },
   ], [], 1.2)
   const html = (regroupees) => htmlSuiviFinancier({ ...BASE, tableau: mixte, onglets: { marches: true }, regroupees })
-  const entetesNet = (h) => (h.match(/<th class="m pm-debut">Net<\/th>/g) ?? []).length
+  // Titres « Net » des catégories (celui du %, regroupé par défaut, n'est pas compté)
+  const entetesNet = (h) => (h.match(/<th class="c pm-debut">Net<\/th>/g) ?? []).length - 1
 
   test('séparées par défaut : la plus-value et la moins-value du même devis', () => {
     const h = html()
@@ -191,5 +192,20 @@ describe('plus-values et moins-values', () => {
     assert.equal(entetesNet(h), 1)
     assert.match(h, /<th colspan="1" class="cat pm-debut">Aléas<\/th>/)
     assert.match(h, /\+1[\s  ]500,00/)
+  })
+
+  test('le % : une colonne nette par défaut, deux sur demande', () => {
+    assert.match(html(), /<th colspan="1" class="cat pm-debut">%<\/th>/)
+    const h = html({ pct: false })
+    assert.match(h, /<th colspan="2" class="cat pm-debut">%<\/th>/)
+    // Marché de 100 000 : +2 % de plus-values, −0,5 % de moins-values
+    assert.match(h, /<td class="m pv">\+2,0[\s\u202f\u00a0]?%<\/td><td class="m mv">-0,5[\s\u202f\u00a0]?%<\/td>/)
+  })
+
+  test('sous le total : toutes catégories, séparées ou nettes', () => {
+    assert.match(html(), /Travaux supplémentaires, toutes catégories.*Plus-values.*\+2[\s\u202f\u00a0]000,00.*Moins-values.*-500,00/s)
+    const net = html({ cumul: true })
+    assert.match(net, /toutes catégories.*Net<\/span> <span class="pv">\+1[\s\u202f\u00a0]500,00/s)
+    assert.doesNotMatch(net, /cumul-libelle">Plus-values/)
   })
 })

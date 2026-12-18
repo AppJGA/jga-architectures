@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test, describe } from 'node:test'
 
-import { buildTableau, ligneComptee, plusMoinsValues, partsLigne, montantsDepuisParts, colonnesTravaux, valeurCase, lireRegroupement } from '../src/modules/chantier/financier/tableauLogique.js'
+import { buildTableau, ligneComptee, plusMoinsValues, partsLigne, montantsDepuisParts, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from '../src/modules/chantier/financier/tableauLogique.js'
 
 const lots = [
   { id: 'L1', numero: 1, nom: 'Gros œuvre', ordre: 0, lot_entreprises: [{ montant_marche_ht: 100000, entreprises: { raison_sociale: 'Dupont' } }] },
@@ -195,7 +195,25 @@ describe('catégorie regroupée en une colonne', () => {
   })
 
   test('un réglage mal formé laisse tout séparé', () => {
-    assert.deepEqual(lireRegroupement({ aleas: true, demande_mo: 'oui', autre: true }), { aleas: true, adaptation_moe: false, demande_mo: false })
-    assert.deepEqual(lireRegroupement(null), { aleas: false, adaptation_moe: false, demande_mo: false })
+    assert.deepEqual(lireRegroupement({ aleas: true, demande_mo: 'oui', autre: true }), { aleas: true, adaptation_moe: false, demande_mo: false, cumul: false, pct: true })
+    assert.deepEqual(lireRegroupement(null), { aleas: false, adaptation_moe: false, demande_mo: false, cumul: false, pct: true })
+  })
+
+  test('le % est regroupé par défaut (net, comme avant), séparé sur demande', () => {
+    assert.equal(lireRegroupement({}).pct, true)
+    assert.equal(lireRegroupement({ pct: false }).pct, false)
+  })
+})
+
+describe('toutes catégories', () => {
+  const pm = { aleas: { plus: 1000, moins: -200 }, adaptation_moe: { plus: 0, moins: -800 }, demande_mo: { plus: 3000, moins: 0 } }
+
+  test('plus-values et moins-values cumulées, et leur net', () => {
+    assert.deepEqual(cumulPlusMoins(pm), { plus: 4000, moins: -1000, net: 3000 })
+  })
+
+  test('en % du marché de base, rien sans marché', () => {
+    assert.deepEqual(pourcentsPlusMoins(pm, 100000), { plus: 4, moins: -1, net: 3 })
+    assert.deepEqual(pourcentsPlusMoins(pm, 0), { plus: 0, moins: 0, net: 0 })
   })
 })

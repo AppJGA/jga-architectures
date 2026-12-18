@@ -24,7 +24,7 @@ import { VisionneuseDevis } from './VisionneuseDevis'
 import { refusDevis } from './devisLogique'
 import { margeAdmissible, margeModifiable, depasseMarge, lotDepasseMarge, lotsAuDelaDeLaMarge, libelleMarge, MENTION_PREFECTURE } from './margeLogique'
 import { ModaleMarge } from './ModaleMarge'
-import { CATEGORIES_FINANCIER, partsLigne, montantsDepuisParts, colonnesTravaux, valeurCase, lireRegroupement } from './tableauLogique'
+import { CATEGORIES_FINANCIER, partsLigne, montantsDepuisParts, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from './tableauLogique'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -57,7 +57,7 @@ const PLACEHOLDERS = {
 
 // Flex widths partagés. `pm` : une colonne plus-value ou moins-value d'une
 // catégorie ; `net` : la colonne unique d'une catégorie regroupée
-const C = { des: 2.6, ent: 1.6, pm: 1.2, net: 1.5, ht: 1.5, pct: 0.8, ttc: 1.5, act: 0.5 }
+const C = { des: 2.6, ent: 1.6, pm: 1.2, net: 1.5, ht: 1.5, pct: 0.95, ttc: 1.5, act: 0.5 }
 
 // Catégories regroupées en une colonne, réglées par le bouton de leur titre
 // et retenues par affaire sur l'appareil ; le PDF suit le même réglage
@@ -69,9 +69,9 @@ function ecrireRegroupementLocal(affaireId, regroupees) {
   try { localStorage.setItem(cleRegroupement(affaireId), JSON.stringify(regroupees)) } catch { /* navigation privée */ }
 }
 
-// Les colonnes des travaux supplémentaires, lues par toutes les rangées du
-// tableau sans passer de rangée en rangée
-const ColonnesTravaux = createContext(colonnesTravaux({}))
+// Les colonnes des travaux supplémentaires et celles du %, lues par toutes
+// les rangées du tableau sans passer de rangée en rangée
+const ColonnesTravaux = createContext({ colonnes: colonnesTravaux({}), pctSepare: false })
 
 // Une seule grille pour toutes les rangées (titres, marché, lignes,
 // sous-totaux, total) : des colonnes en proportions souples se décalaient
@@ -80,8 +80,8 @@ const ColonnesTravaux = createContext(colonnesTravaux({}))
 // sa colonne.
 const ECART_COLONNES = 4
 function useGrille() {
-  const colonnes = useContext(ColonnesTravaux)
-  const largeurs = [C.des, C.ent, ...colonnes.map(c => (c.sens === 'net' ? C.net : C.pm)), C.ht, C.pct, C.ttc, C.act]
+  const { colonnes, pctSepare } = useContext(ColonnesTravaux)
+  const largeurs = [C.des, C.ent, ...colonnes.map(c => (c.sens === 'net' ? C.net : C.pm)), C.ht, ...(pctSepare ? [C.pct, C.pct] : [C.pct]), C.ttc, C.act]
   return {
     display: 'grid', alignItems: 'center', columnGap: ECART_COLONNES,
     gridTemplateColumns: largeurs.map(f => `minmax(0, ${f}fr)`).join(' '),
@@ -160,7 +160,7 @@ function montantColor(v, cat) {
 // une seule colonne, une moins-value effaçait une plus-value), ou le net si
 // elle est regroupée. Sans `pm`, des tirets (ligne du marché de base).
 function CasesPlusMoins({ pm, taille = 12, gras = false, attenue = false, barre = false }) {
-  const colonnes = useContext(ColonnesTravaux)
+  const { colonnes } = useContext(ColonnesTravaux)
   return colonnes.map(({ cat, sens }) => {
     const v = valeurCase(pm, cat, sens)
     return (
@@ -177,6 +177,28 @@ function CasesPlusMoins({ pm, taille = 12, gras = false, attenue = false, barre 
       </div>
     )
   })
+}
+
+// Le % du marché : une colonne (le net, avec l'alerte de la marge) ou deux,
+// plus-values et moins-values (demande de l'agence, 2026-12-18, comme les
+// catégories). La marge de préfecture se compare toujours au net : séparé,
+// le dépassement reste signalé par la rangée sous le lot.
+const VERT_MV = '#2A8A4E'
+const ROUILLE_PV = '#B8412C'
+function CasesPourcent({ pm, marche = 0, marge, taille = 12, gras = false, base = false, vide = false }) {
+  const { pctSepare } = useContext(ColonnesTravaux)
+  const style = { minWidth: 0, textAlign: 'right', fontSize: taille, fontWeight: gras ? 500 : 400, whiteSpace: 'nowrap' }
+  if (base) return <div style={{ ...style, gridColumn: pctSepare ? 'span 2' : undefined, color: 'var(--jga-beige)' }}>base</div>
+  if (vide) return pctSepare ? <><div /><div /></> : <div />
+  const p = pourcentsPlusMoins(pm, marche)
+  if (!pctSepare) return <div style={style}>{marche > 0 ? <PourcentMarge valeur={p.net} marge={marge} taille={taille} /> : '—'}</div>
+  const tiret = <span style={{ color: 'rgba(0,0,0,0.15)' }}>—</span>
+  return (
+    <>
+      <div style={{ ...style, color: ROUILLE_PV }}>{p.plus ? pct(p.plus) : tiret}</div>
+      <div style={{ ...style, color: VERT_MV }}>{p.moins ? pct(p.moins) : tiret}</div>
+    </>
+  )
 }
 
 function formatTvaPct(tva) {
@@ -607,7 +629,7 @@ const BOUTON_REGROUPER = {
 }
 
 function TableHeader({ tva, regroupees, onBasculer }) {
-  const colonnes = useContext(ColonnesTravaux)
+  const { colonnes, pctSepare } = useContext(ColonnesTravaux)
   const grille = useGrille()
   return (
     <div style={{ ...GOUTTIERE, padding: `8px ${MARGE_TABLEAU}px 7px`, backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
@@ -640,7 +662,22 @@ function TableHeader({ tva, regroupees, onBasculer }) {
           )
         })}
         <div />
-        <div />
+        {/* Le % se regroupe ou se sépare comme une catégorie */}
+        <div style={{
+          gridColumn: `span ${pctSepare ? 2 : 1}`, minWidth: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+          ...TH, whiteSpace: 'nowrap', paddingBottom: 4, borderBottom: '1px solid #9C9591',
+        }}>
+          <span>%</span>
+          {onBasculer && (
+            <button type="button" className="no-print" onClick={() => onBasculer('pct')} data-consultation="libre"
+              title={pctSepare ? 'Un seul % (net)' : 'Séparer le % des plus-values et celui des moins-values'}
+              aria-label={pctSepare ? '% : regrouper en une colonne' : '% : séparer plus et moins'}
+              style={{ ...BOUTON_REGROUPER, color: '#5E5854' }}>
+              {pctSepare ? <ChevronsRightLeft size={12} strokeWidth={2} /> : <ChevronsLeftRight size={12} strokeWidth={2} />}
+            </button>
+          )}
+        </div>
         <div />
         <div />
       </div>
@@ -657,7 +694,10 @@ function TableHeader({ tva, regroupees, onBasculer }) {
           </div>
         ))}
         <div style={{ textAlign: 'right', ...TH }}>Total HT</div>
-        <div style={{ textAlign: 'right', ...TH }}>%</div>
+        {pctSepare ? <>
+          <div title="Plus-values, en % du marché de base" style={{ textAlign: 'right', ...TH }}>+ Plus</div>
+          <div title="Moins-values, en % du marché de base" style={{ textAlign: 'right', ...TH }}>− Moins</div>
+        </> : <div title="Plus-values et moins-values additionnées, en % du marché de base" style={{ textAlign: 'center', ...TH }}>Net</div>}
         <div
           title={`TVA ${formatTvaPct(tva)} par défaut (paramètres de l'affaire) ; un lot peut avoir son propre taux, réglé dans Entreprises & Lots`}
           style={{ textAlign: 'right', ...TH, cursor: 'help' }}
@@ -1025,7 +1065,7 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
       {/* Un même devis peut remplir la plus-value et la moins-value de sa catégorie */}
       <CasesPlusMoins pm={{ [cat]: partsLigne(ligne) }} gras attenue={nonComptee} barre={isRefuse} />
       <div />
-      <div />
+      <CasesPourcent vide />
       <div />
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4, opacity: hovered ? 1 : 0, transition: 'opacity 0.1s', visibility: onDelete ? 'visible' : 'hidden' }}>
         {/* La ligne d'une FTM se modifie et se supprime par sa fiche : la
@@ -1094,7 +1134,7 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
         <Cel muted clip>{lot.entreprise?.raison_sociale ?? '—'}</Cel>
         <CasesPlusMoins />
         <Cel right bold>{euro(lot.marche_base_ht)}</Cel>
-        <Cel right muted>base</Cel>
+        <CasesPourcent base />
         <Cel right muted>
           {euro(lot.marche_base_ttc)}
           {lot.taux_tva_propre != null && <span style={{ display: 'block', fontSize: 10 }}>TVA {libelleTva(lot.taux_tva)}</span>}
@@ -1134,9 +1174,7 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
           <Cel />
           <CasesPlusMoins pm={lot.plus_moins} gras />
           <Cel right bold color="#2A8A4E">{euro(lot.total_lot_ht)}</Cel>
-          <Cel right bold>
-            <PourcentMarge valeur={lot.delta_pct} marge={marge} />
-          </Cel>
+          <CasesPourcent pm={lot.plus_moins} marche={lot.marche_base_ht} marge={marge} gras />
           <Cel right muted>{euro(lot.total_lot_ttc)}</Cel>
           <div />
         </Row>
@@ -1148,28 +1186,63 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
 
 // ─── Ligne totaux ─────────────────────────────────────────────────────────────
 
-function TotalsRow({ totaux, marge }) {
-  const { marches_base_ht, total_general_ht, total_general_ttc, delta_pct } = totaux
+const PETIT_LIBELLE = { fontSize: 10, fontWeight: 500, color: '#9C9591', letterSpacing: '0.06em', textTransform: 'uppercase', marginRight: 6 }
+
+function TotalsRow({ totaux, marge, regroupees, onBasculer }) {
+  const { marches_base_ht, total_general_ht, total_general_ttc } = totaux
+  const { colonnes } = useContext(ColonnesTravaux)
   const grille = useGrille()
+  // Travaux supplémentaires toutes catégories confondues, sous le total :
+  // plus-values et moins-values séparées, ou leur net (bouton du libellé)
+  const cumul = cumulPlusMoins(totaux.plus_moins)
+  const pcts = pourcentsPlusMoins(totaux.plus_moins, marches_base_ht)
+  const cumulRegroupe = !!regroupees?.cumul
+  const signe = (v) => (v ? `${v > 0 ? '+' : ''}${euro(v)}` : '—')
+  const enPct = (v) => (marches_base_ht > 0 && v ? <span style={{ fontSize: 11, fontWeight: 400, color: '#9C9591', marginLeft: 5 }}>({pct(v)})</span> : null)
   return (
     <div style={{
-      ...grille, ...GOUTTIERE, padding: `10px ${MARGE_TABLEAU}px`,
+      ...GOUTTIERE, padding: `10px ${MARGE_TABLEAU}px 8px`,
       backgroundColor: 'white', borderTop: '1.5px solid rgba(0,0,0,0.1)',
       flexShrink: 0,
     }}>
-      <div style={{ fontSize: 12, fontWeight: 500, color: '#1F1B17' }}>TOTAL GÉNÉRAL</div>
-      <div />
-      <CasesPlusMoins pm={totaux.plus_moins} gras taille={13} />
-      <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 500, color: colorDelta(delta_pct, marge) }}>
-        {euro(total_general_ht) ?? '—'}
+      <div style={grille}>
+        <div style={{ fontSize: 12, fontWeight: 500, color: '#1F1B17' }}>TOTAL GÉNÉRAL</div>
+        <div />
+        <CasesPlusMoins pm={totaux.plus_moins} gras />
+        <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 500, color: colorDelta(totaux.delta_pct, marge) }}>
+          {euro(total_general_ht) ?? '—'}
+        </div>
+        <CasesPourcent pm={totaux.plus_moins} marche={marches_base_ht} marge={marge} gras />
+        <div style={{ textAlign: 'right', fontSize: 12, color: '#5E5854' }}>
+          {euro(total_general_ttc)}
+        </div>
+        <div />
       </div>
-      <div style={{ textAlign: 'right', fontSize: 13, fontWeight: 500 }}>
-        {marches_base_ht > 0 ? <PourcentMarge valeur={delta_pct} marge={marge} taille={13} /> : '—'}
+      <div style={{ ...grille, marginTop: 7, paddingTop: 7, borderTop: '0.5px solid rgba(0,0,0,0.08)' }}>
+        <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#5E5854', minWidth: 0 }}>
+          <span>Travaux supplémentaires, toutes catégories</span>
+          {onBasculer && (
+            <button type="button" className="no-print" onClick={() => onBasculer('cumul')} data-consultation="libre"
+              title={cumulRegroupe ? 'Séparer les plus-values et les moins-values' : 'Un seul montant (net)'}
+              aria-label={cumulRegroupe ? 'Toutes catégories : séparer plus et moins' : 'Toutes catégories : regrouper en un montant'}
+              style={{ ...BOUTON_REGROUPER, color: '#5E5854' }}>
+              {cumulRegroupe ? <ChevronsLeftRight size={12} strokeWidth={2} /> : <ChevronsRightLeft size={12} strokeWidth={2} />}
+            </button>
+          )}
+        </div>
+        <div style={{ gridColumn: `span ${colonnes.length}`, display: 'flex', justifyContent: 'flex-end', alignItems: 'baseline', gap: 18, fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', minWidth: 0 }}>
+          {cumulRegroupe ? (
+            <span><span style={PETIT_LIBELLE}>Net</span><span style={{ color: cumul.net < 0 ? VERT_MV : cumul.net > 0 ? ROUILLE_PV : '#9C9591' }}>{signe(cumul.net)}</span>{enPct(pcts.net)}</span>
+          ) : <>
+            <span><span style={PETIT_LIBELLE}>Plus-values</span><span style={{ color: cumul.plus ? ROUILLE_PV : '#9C9591' }}>{signe(cumul.plus)}</span>{enPct(pcts.plus)}</span>
+            <span><span style={PETIT_LIBELLE}>Moins-values</span><span style={{ color: cumul.moins ? VERT_MV : '#9C9591' }}>{signe(cumul.moins)}</span>{enPct(pcts.moins)}</span>
+          </>}
+        </div>
+        <div />
+        <CasesPourcent vide />
+        <div />
+        <div />
       </div>
-      <div style={{ textAlign: 'right', fontSize: 12, color: '#5E5854' }}>
-        {euro(total_general_ttc)}
-      </div>
-      <div />
     </div>
   )
 }
@@ -1204,7 +1277,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const [regroupement, setRegroupement] = useState(() => ({ affaireId, valeur: lireRegroupementLocal(affaireId) }))
   if (regroupement.affaireId !== affaireId) setRegroupement({ affaireId, valeur: lireRegroupementLocal(affaireId) })
   const regroupees = regroupement.valeur
-  const colonnesAffichees = colonnesTravaux(regroupees)
+  const colonnesAffichees = { colonnes: colonnesTravaux(regroupees), pctSepare: !regroupees.pct }
   const basculerRegroupement = (cat) => {
     const valeur = { ...regroupees, [cat]: !regroupees[cat] }
     ecrireRegroupementLocal(affaireId, valeur)
@@ -1658,7 +1731,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
         </div>
 
         {/* Totaux sticky */}
-        {lots.length > 0 && <TotalsRow totaux={totaux} marge={marge} />}
+        {lots.length > 0 && <TotalsRow totaux={totaux} marge={marge} regroupees={regroupees} onBasculer={basculerRegroupement} />}
         </ColonnesTravaux.Provider>}
       </div>
 

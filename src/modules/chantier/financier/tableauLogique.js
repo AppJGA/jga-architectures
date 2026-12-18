@@ -56,10 +56,33 @@ export function plusMoinsValues(lignes) {
 // Une catégorie peut être regroupée en une seule colonne, le net (demande de
 // l'agence, 2026-12-18 : bouton à côté de son titre, repris dans le PDF).
 // `regroupees` : { aleas: true, … } ; une catégorie absente reste séparée.
+// Deux réglages de plus, sur le même modèle : `cumul` (rangée des travaux
+// supplémentaires toutes catégories, sous le total ; séparée par défaut) et
+// `pct` (colonne % ; regroupée par défaut, le % net comme avant).
 export function lireRegroupement(brut) {
   const r = {}
   for (const c of CATEGORIES_FINANCIER) r[c] = brut?.[c] === true
+  r.cumul = brut?.cumul === true
+  r.pct = brut?.pct !== false
   return r
+}
+
+/** Plus-values et moins-values toutes catégories confondues. */
+export function cumulPlusMoins(pm) {
+  let plus = 0
+  let moins = 0
+  for (const c of CATEGORIES_FINANCIER) {
+    plus += pm?.[c]?.plus ?? 0
+    moins += pm?.[c]?.moins ?? 0
+  }
+  return { plus, moins, net: plus + moins }
+}
+
+/** Les mêmes, en % du marché de base (0 sans marché). */
+export function pourcentsPlusMoins(pm, marcheBase) {
+  const { plus, moins, net } = cumulPlusMoins(pm)
+  const pct = (v) => (marcheBase > 0 ? (v / marcheBase) * 100 : 0)
+  return { plus: pct(plus), moins: pct(moins), net: pct(net) }
 }
 
 /** Les colonnes des travaux supplémentaires, dans l'ordre : { cat, sens }, sens plus / moins / net. */

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { Upload, RefreshCw, X, Mic, FileDown, ClipboardCheck } from 'lucide-react'
+import { Upload, RefreshCw, X, Mic, FileDown, ClipboardCheck, Shapes } from 'lucide-react'
 import { useLiensSignes } from '../../chantier/comptes-rendus/useLiensSignes'
 import { garderImages } from '../../chantier/comptes-rendus/horsLigne/images'
 import { useEtatDesLieux } from './useEtatDesLieux'
@@ -22,6 +22,8 @@ import { morceauxEtatsDesLieux } from '../../chantier/comptes-rendus/enregistrem
 // Lot 4 : la fenêtre d'export (aperçu, DXF, rapport, ZIP) n'est chargée qu'à
 // son ouverture — pdf.js et pdfmake n'ont rien à faire dans la visite
 const ExportEdl = lazy(() => import('./export/ExportEdl'))
+// Catalogue des symboles, consultable depuis la barre du module
+const FenetreSymboles = lazy(() => import('./export/FenetreSymboles'))
 
 // ─── État des lieux d'un bâtiment existant ───────────────────────────────────
 //
@@ -96,6 +98,7 @@ export default function EtatDesLieuxModule({ lectureSeule = false }) {
   const [importOuvert, setImportOuvert] = useState(false)
   const [confirmer, setConfirmer] = useState(false)
   const [exportOuvert, setExportOuvert] = useState(false)
+  const [symbolesOuverts, setSymbolesOuverts] = useState(false)
   const [params, setParams] = useSearchParams()
   const visite = useVisiteEdl(affaireId)
   // Lot 3 : à l'ouverture avec du réseau, les pièces visitées partent à l'analyse
@@ -177,6 +180,13 @@ export default function EtatDesLieuxModule({ lectureSeule = false }) {
     )
   }
 
+  const boutonSymboles = (
+    <button type="button" onClick={() => setSymbolesOuverts(true)} style={{ ...boutonSecondaire, minHeight: 44 }}><Shapes size={14} /> Symboles</button>
+  )
+  const fenetreSymboles = symbolesOuverts && (
+    <Suspense fallback={null}><FenetreSymboles onFermer={() => setSymbolesOuverts(false)} /></Suspense>
+  )
+
   const fenetreImport = importOuvert && (
     <ImportEdl
       affaireId={affaireId}
@@ -193,9 +203,13 @@ export default function EtatDesLieuxModule({ lectureSeule = false }) {
             Aucun plan de l’existant pour cette affaire.
             {!lectureSeule && ' Importez-le en DXF : les étages et les pièces sont lus dans le plan, puis vous les relisez avant la visite.'}
           </span>
-          {!lectureSeule && <button type="button" onClick={() => setImportOuvert(true)} style={boutonPrincipal}><Upload size={15} /> Importer les plans</button>}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            {!lectureSeule && <button type="button" onClick={() => setImportOuvert(true)} style={boutonPrincipal}><Upload size={15} /> Importer les plans</button>}
+            {boutonSymboles}
+          </div>
         </div>
         {fenetreImport}
+        {fenetreSymboles}
       </div>
     )
   }
@@ -275,6 +289,7 @@ export default function EtatDesLieuxModule({ lectureSeule = false }) {
             <Mic size={15} /> {visiteEnCours(visite.donnees.visites) ? 'Reprendre la visite' : 'Démarrer la visite'}
           </button>
         )}
+        {boutonSymboles}
         <button type="button" onClick={() => setExportOuvert(true)} style={{ ...boutonSecondaire, minHeight: 44 }}><FileDown size={14} /> Exporter</button>
         {!lectureSeule && (
           <button type="button" onClick={() => setConfirmer(true)} style={boutonSecondaire}><RefreshCw size={14} /> Remplacer les plans</button>
@@ -353,6 +368,7 @@ export default function EtatDesLieuxModule({ lectureSeule = false }) {
           <ExportEdl affaireId={affaireId} obtenirLiens={obtenirLiens} enAttente={visite.resume?.enAttente ?? 0} onFermer={() => setExportOuvert(false)} />
         </Suspense>
       )}
+      {fenetreSymboles}
       {confirmer && <ConfirmerRemplacement perte={perte} enCours={suppression} onConfirmer={remplacer} onAnnuler={() => setConfirmer(false)} />}
       {fenetreImport}
     </div>

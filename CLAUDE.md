@@ -1263,7 +1263,9 @@ lot 1 : `docs/superpowers/plans/2026-11-17-etat-des-lieux-lot1-preparer.md`.
     Couleurs par famille (`COULEURS_CALQUES`, calées sur l'exemple :
     électricité bleue, sécurité noire, désordres violets…), distinctes du
     bleu des propositions. Planche dans la fenêtre d'export
-    (`PlancheSymboles.jsx`).
+    (`PlancheSymboles.jsx`) et, en couleurs de famille (`enCouleur`), par
+    le bouton « Symboles » de la barre du module (`FenetreSymboles.jsx`,
+    chargée à la demande ; demande de l'agence, 2026-12-18).
   - **Rapport** (refait le 2026-11-19 sur l'exemple de l'agence, planches
     « report relevé » et synthèse par pièce gardés hors dépôt ; plan
     `docs/superpowers/plans/2026-11-19-etat-des-lieux-planches.md`) : garde

@@ -1677,6 +1677,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
             modifierSituation={modifierSituation}
             supprimerSituation={supprimerSituation}
             ecrireCase={ecrireCase}
+            modifierMarche={modifierMarche}
           />
         )}
         {onglet === 'fin' && situationsDisponibles && (

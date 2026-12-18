@@ -142,9 +142,11 @@ function Ecart({ ligne }) {
   )
 }
 
-export function OngletSituations({ suivi, tvaAffaire, lectureSeule, ajouterSituation, modifierSituation, supprimerSituation, ecrireCase }) {
+export function OngletSituations({ suivi, tvaAffaire, lectureSeule, ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche }) {
   const [fenetre, setFenetre] = useState(null) // null | 'nouvelle' | situation
   const { colonnes, lignes, totaux } = suivi
+  // Sans la migration 094, aucune fiche de marché ne porte la colonne
+  const avanceDisponible = lignes.some(l => l.lot.avance_disponible)
 
   if (lignes.length === 0) {
     return <p style={{ padding: 24, fontSize: 13, color: '#9C9591', textAlign: 'center' }}>Aucun lot — configurez d'abord les lots dans Entreprises &amp; Lots.</p>
@@ -173,6 +175,7 @@ export function OngletSituations({ suivi, tvaAffaire, lectureSeule, ajouterSitua
             <tr>
               <th style={{ ...TH, ...COLLE, zIndex: 2 }}>Lot / Entreprise</th>
               <th style={TH} title="Marché de base + travaux supplémentaires non refusés">Marché HT</th>
+              <th style={TH} title="Avance versée à l’entreprise pour commander son matériel : comptée dans le cumul, sans retenue de garantie">Avance HT</th>
               {colonnes.map(s => (
                 <th key={s.id} style={{ ...TH, cursor: lectureSeule ? 'default' : 'pointer' }}
                   onClick={lectureSeule ? undefined : () => setFenetre(s)}
@@ -199,6 +202,13 @@ export function OngletSituations({ suivi, tvaAffaire, lectureSeule, ajouterSitua
                   </div>
                 </td>
                 <td style={{ ...TD, fontWeight: 500 }}>{euro(l.marche_ht)}</td>
+                <td style={TD}>
+                  {l.lot.lot_entreprise_id && l.lot.avance_disponible
+                    ? <CaseMontant key={String(l.avance_ht)} valeur={l.avance_ht} desactive={lectureSeule}
+                        onEnregistrer={(avance_ht) => modifierMarche(l.lot.lot_entreprise_id, { avance_ht })} />
+                    : <span style={{ color: 'rgba(0,0,0,0.2)' }}
+                        title={!avanceDisponible ? 'L’avance demande la migration 094 dans Supabase' : 'Réglez d’abord le marché du lot dans Entreprises & Lots'}>—</span>}
+                </td>
                 {colonnes.map(s => {
                   const m = l.montants[s.id]
                   return (
@@ -232,6 +242,7 @@ export function OngletSituations({ suivi, tvaAffaire, lectureSeule, ajouterSitua
             <tr>
               <td style={{ ...TD, ...COLLE, background: '#F4F9F5', fontWeight: 600 }}>TOTAL</td>
               <td style={{ ...TD, background: '#F4F9F5', fontWeight: 600 }}>{euro(totaux.marche_ht)}</td>
+              <td style={{ ...TD, background: '#F4F9F5', fontWeight: 600 }}>{totaux.avance_ht ? euro(totaux.avance_ht) : '—'}</td>
               {colonnes.map(s => (
                 <td key={s.id} style={{ ...TD, background: '#F4F9F5', fontWeight: 600 }}>{euro(totaux.par_situation[s.id]?.montant_ht)}</td>
               ))}
@@ -245,7 +256,7 @@ export function OngletSituations({ suivi, tvaAffaire, lectureSeule, ajouterSitua
         </table>
       </div>
       <p style={{ fontSize: 11, color: '#9C9591', marginTop: 8 }}>
-        Retenue de garantie calculée sur le TTC de chaque situation, au taux de TVA du lot. « Planning » : avancement réel du lot d’après le planning chantier, en ambre quand il s’écarte de plus de 10 points de ce qui est facturé.
+        Retenue de garantie calculée sur le TTC de chaque situation, au taux de TVA du lot. L’avance compte dans le cumul, sans retenue. « Planning » : avancement réel du lot d’après le planning chantier, en ambre quand il s’écarte de plus de 10 points de ce qui est facturé.
       </p>
 
       {fenetre && (

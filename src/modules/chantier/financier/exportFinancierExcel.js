@@ -57,7 +57,8 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
   const nS = colonnes.length
   // Indices des colonnes
   const C = { num: 0, lot: 1, ent: 2, marche: 3, garantie: 4, st: 5, devis: 6, avenant: 7, montant: 8, objet: 9, comm: 10, totAv: 11, pctAv: 12, nouveau: 13 }
-  const S0 = 14
+  const AVANCE = 14
+  const S0 = AVANCE + 1
   const CUMUL = S0 + nS
   const PCT = CUMUL + 1
   const DGD = PCT + 1
@@ -99,7 +100,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
     [C.marche, C.garantie, 'FINANCIER'],
     [C.st, C.st, 'SOUS-TRAITANT'],
     [C.devis, C.nouveau, 'TRAVAUX SUPPLÉMENTAIRES'],
-    [S0, PCT, 'SITUATIONS DE TRAVAUX'],
+    [AVANCE, PCT, 'SITUATIONS DE TRAVAUX'],
     [DGD, TRANSMIS, 'DGD'],
   ]
   for (const [d, f, libelle] of groupes) {
@@ -116,6 +117,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
     'Nom · montant sous-traité · montant facturé cumulé · prestations',
     'Devis (référence, date)', 'Avenant n°', 'Montant HT', 'Objet devis / avenant', 'Commentaires',
     'Total HT cumul avenants', '% avenants', 'Nouveau montant HT marché de travaux',
+    'Avance - Montant HT',
     ...colonnes.map(s => `${libelleSituation(s)}${s.date ? ` du ${dateFr(s.date)}` : ''} - Montant HT`),
     'Situations de travaux CUMUL Montant HT', '% avancement situations de travaux',
     'DGD Montant HT', 'Reçu le', 'Transmis le',
@@ -143,6 +145,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
         ecrire(C.totAv, lot.total_supplements_ht, {}, EUROS)
         ecrire(C.pctAv, lot.marche_base_ht > 0 ? lot.total_supplements_ht / lot.marche_base_ht : 0, {}, POURCENT)
         ecrire(C.nouveau, lot.total_lot_ht, { font: { bold: true } }, EUROS)
+        ecrire(AVANCE, s?.avance_ht ?? 0, {}, EUROS)
         colonnes.forEach((sit, k) => ecrire(S0 + k, s?.montants[sit.id]?.montant_ht ?? 0, {}, EUROS))
         ecrire(CUMUL, s?.cumul_ht ?? 0, { font: { bold: true } }, EUROS)
         ecrire(PCT, s?.pct != null ? s.pct / 100 : 0, {}, POURCENT)
@@ -166,6 +169,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
     ecrire(C.marche, lot.marche_base_ttc, GRIS, EUROS)
     ecrire(C.totAv, lot.total_supplements_ht * lot.taux_tva, GRIS, EUROS)
     ecrire(C.nouveau, lot.total_lot_ttc, GRIS, EUROS)
+    ecrire(AVANCE, (s?.avance_ht ?? 0) * lot.taux_tva, GRIS, EUROS)
     colonnes.forEach((sit, k) => ecrire(S0 + k, (s?.montants[sit.id]?.montant_ht ?? 0) * lot.taux_tva, GRIS, EUROS))
     ecrire(CUMUL, (s?.cumul_ht ?? 0) * lot.taux_tva, GRIS, EUROS)
     bordures('F7F5F2')
@@ -175,6 +179,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
     if (lot.garantie === 'retenue') {
       ecrire(C.lot, `Retenue de garantie ${String(lot.retenue_pct).replace('.', ',')} % (sur le TTC)`, ORANGE)
       ecrire(C.garantie, s?.retenue_attendue ?? 0, ORANGE, EUROS)
+      if (s?.avance_ht) ecrire(AVANCE, 'sans retenue', ORANGE)
       colonnes.forEach((sit, k) => {
         const m = s?.montants[sit.id]
         ecrire(S0 + k, m?.sans_retenue && m?.montant_ht ? 'sans retenue' : (m?.retenue ?? 0), ORANGE, EUROS)
@@ -188,7 +193,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
     r++
     // Identité fusionnée sur les lignes des travaux supplémentaires
     if (n > 1) {
-      for (const c of [C.num, C.lot, C.ent, C.marche, C.garantie, C.st, C.totAv, C.pctAv, C.nouveau, ...colonnes.map((_, k) => S0 + k), CUMUL, PCT, DGD, RECU, TRANSMIS]) {
+      for (const c of [C.num, C.lot, C.ent, C.marche, C.garantie, C.st, C.totAv, C.pctAv, C.nouveau, AVANCE, ...colonnes.map((_, k) => S0 + k), CUMUL, PCT, DGD, RECU, TRANSMIS]) {
         merges.push({ s: { c, r: debut }, e: { c, r: debut + n - 1 } })
       }
     }
@@ -205,6 +210,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
   ecrire(C.totAv, lotsReels.reduce((x, l) => x + l.total_supplements_ht, 0), TOTAL, EUROS)
   ecrire(C.pctAv, t.marches_base_ht > 0 ? lotsReels.reduce((x, l) => x + l.total_supplements_ht, 0) / t.marches_base_ht : 0, TOTAL, POURCENT)
   ecrire(C.nouveau, st.marche_ht ?? 0, TOTAL, EUROS)
+  ecrire(AVANCE, st.avance_ht ?? 0, TOTAL, EUROS)
   colonnes.forEach((sit, k) => ecrire(S0 + k, st.par_situation?.[sit.id]?.montant_ht ?? 0, TOTAL, EUROS))
   ecrire(CUMUL, st.cumul_ht ?? 0, TOTAL, EUROS)
   ecrire(PCT, st.pct != null ? st.pct / 100 : 0, TOTAL, POURCENT)
@@ -218,6 +224,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
   ws['!cols'] = [
     { wch: 6 }, { wch: 26 }, { wch: 22 }, { wch: 14 }, { wch: 18 }, { wch: 30 },
     { wch: 20 }, { wch: 9 }, { wch: 13 }, { wch: 28 }, { wch: 22 }, { wch: 14 }, { wch: 9 }, { wch: 16 },
+    { wch: 14 },
     ...colonnes.map(() => ({ wch: 14 })),
     { wch: 16 }, { wch: 11 }, { wch: 14 }, { wch: 11 }, { wch: 11 },
   ]

@@ -70,7 +70,7 @@ export function libelleSituation(situation) {
  * Le suivi des situations, lot par lot.
  *
  * @param lots        lots de `buildTableau` (marché actualisé = total_lot_ht,
- *                    taux_tva, garantie, retenue_pct, dgd_*) ; la ligne
+ *                    taux_tva, garantie, retenue_pct, avance_ht, dgd_*) ; la ligne
  *                    « Sans lot attribué » est écartée : rien ne s'y facture
  * @param situations  colonnes (id, numero, date)
  * @param cases       situations_lots (situation_id, lot_id, montant_ht, sans_retenue)
@@ -88,8 +88,10 @@ export function suiviSituations(lots, situations, cases, { avancements = [] } = 
     const marche_ht = arrondi(lot.total_lot_ht ?? 0)
     const marche_ttc = arrondi(marche_ht * taux)
 
+    // L'avance compte dans le facturé, sans retenue (demande de l'agence)
+    const avance_ht = nombre(lot.avance_ht)
     const montants = {}
-    let cumul_ht = 0
+    let cumul_ht = avance_ht ?? 0
     let retenue_totale = 0
     for (const s of colonnes) {
       const c = parCle.get(`${s.id}|${lot.id}`)
@@ -115,6 +117,7 @@ export function suiviSituations(lots, situations, cases, { avancements = [] } = 
       retenue_pct: pct,
       marche_ht,
       marche_ttc,
+      avance_ht,
       montants,
       cumul_ht,
       pct: pctFacture,
@@ -151,6 +154,7 @@ export function suiviSituations(lots, situations, cases, { avancements = [] } = 
     totaux: {
       marche_ht,
       marche_ttc: somme('marche_ttc'),
+      avance_ht: somme('avance_ht'),
       cumul_ht,
       pct: marche_ht > 0 ? (cumul_ht / marche_ht) * 100 : null,
       reste_ht: arrondi(marche_ht - cumul_ht),

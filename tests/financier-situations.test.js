@@ -117,6 +117,26 @@ describe('situations de travaux', () => {
     assert.equal(suiviSituations(t.lots, [], []).lignes.length, 2)
   })
 
+  test('avance : comptée dans le cumul, sans retenue', () => {
+    const lots = LOTS.map(l => l.id === 'L1' ? { ...l, lot_entreprises: [{ ...l.lot_entreprises[0], avance_ht: 1500 }] } : l)
+    const t = buildTableau(lots, LIGNES, [], 1.2)
+    assert.equal(t.lots.find(l => l.id === 'L1').avance_disponible, true)
+    const s = suiviSituations(t.lots, SITUATIONS, CASES)
+    const l1 = s.lignes.find(l => l.lot_id === 'L1')
+    assert.equal(l1.avance_ht, 1500)
+    assert.equal(l1.cumul_ht, 9500)
+    assert.equal(l1.reste_ht, 1500)
+    assert.ok(Math.abs(l1.pct - (9500 / 11000) * 100) < 1e-9)
+    assert.equal(l1.retenue_totale, 330) // rien sur l'avance
+    assert.equal(s.lignes.find(l => l.lot_id === 'L2').avance_ht, null)
+    assert.equal(s.totaux.avance_ht, 1500)
+    assert.equal(s.totaux.cumul_ht, 59500)
+  })
+
+  test('sans la migration 094, la fiche du marché ne porte pas l’avance', () => {
+    assert.equal(tableau().lots.find(l => l.id === 'L1').avance_disponible, false)
+  })
+
   test('saisie d’un montant', () => {
     assert.equal(lireMontantSaisi('12 345,678'), 12345.68)
     assert.equal(lireMontantSaisi(''), null)
@@ -149,6 +169,13 @@ describe('export Excel', () => {
     assert.ok(v.includes('D-12 du 30/09/2026'))
     assert.ok(!v.includes('Refusé'))
     assert.ok(v.includes(56000)) // total de la situation n°01
+  })
+
+  test('colonne de l’avance avant la première situation', () => {
+    const ws = classeur().Sheets['Suivi financier']
+    const entetes = Object.keys(ws).filter(k => !k.startsWith('!') && typeof ws[k].v === 'string')
+    const col = (texte) => XLSX.utils.decode_cell(entetes.find(k => ws[k].v.startsWith(texte))).c
+    assert.equal(col('Avance - Montant HT') + 1, col('Situation n°01'))
   })
 
   test('feuille lisible par SheetJS', () => {

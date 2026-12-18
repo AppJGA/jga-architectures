@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2092 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2096 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -192,7 +192,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 93 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 94 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -1749,7 +1749,14 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   Une case = `situations_lots` (montant HT, `sans_retenue` : le tableau
   d'origine avait des situations sans retenue). Cumul, % facturé, reste,
   retenue, et à côté l'avancement réel du lot lu dans le planning
-  (`avancementParLot`), en ambre au-delà de 10 points d'écart.
+  (`avancementParLot`), en ambre au-delà de 10 points d'écart. La première
+  colonne s'appelle « Marché HT » (demande de l'agence ; c'est le marché
+  actualisé). **Avance** (migration 094, `lot_entreprises.avance_ht`,
+  demande de l'agence, 2026-12-18) : colonne avant la situation n°01, une
+  case par lot (écrite par `modifierMarche`), comptée dans le cumul, le %
+  facturé et le reste, **sans retenue de garantie** ; dans le PDF seulement
+  si un lot en a une, toujours dans l'Excel. Sans la 094 (`avance_disponible`
+  du lot, lu sur la fiche du marché), la case reste « — ».
 - **Fin de chantier** (`OngletFinChantier.jsx`) : DGD par lot (montant,
   reçu le, transmis le — colonnes de `lot_entreprises`), solde = DGD −
   situations, retenue à libérer.

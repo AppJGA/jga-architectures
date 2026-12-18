@@ -165,6 +165,9 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsD
       dgd_montant_ht: le?.dgd_montant_ht != null ? Number(le.dgd_montant_ht) : null,
       dgd_recu_le: le?.dgd_recu_le ?? null,
       dgd_transmis_le: le?.dgd_transmis_le ?? null,
+      avance_ht: le?.avance_ht != null ? Number(le.avance_ht) : null,
+      // Sans la migration 094, la fiche du marché ne porte pas la colonne
+      avance_disponible: !!le && 'avance_ht' in le,
       sous_traitants: (sousTraitantsData ?? [])
         .filter(st => st.lot_id === lot.id)
         .sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0)),

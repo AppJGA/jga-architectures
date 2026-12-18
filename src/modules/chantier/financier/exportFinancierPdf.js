@@ -237,6 +237,9 @@ function blocSituations(suivi, options) {
   const { colonnes, lignes, totaux } = suivi
   const retenue = options.retenue
   const avancement = options.avancement
+  // Colonne de l'avance seulement si un lot en a reçu une : vide, elle
+  // prendrait la place d'une situation sur la feuille
+  const avance = lignes.some(l => l.avance_ht)
   const entetesSituations = colonnes.map(s =>
     `<th class="m">${e(libelleSituation(s))}${s.date ? `<span class="ttc">${e(dateFr(s.date))}</span>` : ''}</th>`).join('')
 
@@ -257,6 +260,7 @@ function blocSituations(suivi, options) {
   const corps = lignes.map(l => `<tr>
     <td class="des"><b>${e(libelleNumeroLot(l.lot))}</b><span class="ttc">${e(l.lot.entreprise?.raison_sociale ?? '')}</span></td>
     <td class="m"><b>${euro(l.marche_ht)}</b>${sousTtc(l.marche_ht, l.taux, options)}</td>
+    ${avance ? (l.avance_ht ? `<td class="m">${euro(l.avance_ht)}</td>` : '<td class="m muet">—</td>') : ''}
     ${colonnes.map(s => caseSituation(l, s)).join('')}
     <td class="m"><b>${euro(l.cumul_ht)}</b>${sousTtc(l.cumul_ht, l.taux, options)}</td>
     <td class="m">${e(formatPourcent(l.pct))}</td>
@@ -268,6 +272,7 @@ function blocSituations(suivi, options) {
   const pied = `<tr>
     <td>TOTAL</td>
     <td class="m">${euro(totaux.marche_ht)}${options.ttc ? `<span class="ttc">${euro(totaux.marche_ttc)} TTC</span>` : ''}</td>
+    ${avance ? `<td class="m">${euro(totaux.avance_ht)}</td>` : ''}
     ${colonnes.map(s => `<td class="m">${euro(totaux.par_situation[s.id]?.montant_ht)}${retenue && totaux.par_situation[s.id]?.retenue ? `<span class="ttc">ret. ${e(formatEurosCentimes(totaux.par_situation[s.id].retenue))}</span>` : ''}</td>`).join('')}
     <td class="m">${euro(totaux.cumul_ht)}</td>
     <td class="m">${e(formatPourcent(totaux.pct))}</td>
@@ -281,11 +286,11 @@ function blocSituations(suivi, options) {
   ${colonnes.length === 0 ? '<p class="note">Aucune situation saisie.</p>' : ''}
   <table>
     <thead><tr>
-      <th>Lot / Entreprise</th><th class="m">Marché HT</th>${entetesSituations}
+      <th>Lot / Entreprise</th><th class="m">Marché HT</th>${avance ? '<th class="m">Avance HT</th>' : ''}${entetesSituations}
       <th class="m">Cumul HT</th><th class="m">% facturé</th>${avancement ? '<th class="m">Avancement planning</th>' : ''}
       <th class="m">Reste HT</th>${retenue ? '<th class="m">Retenue prélevée</th>' : ''}
     </tr></thead>
-    <tbody>${corps || `<tr><td colspan="${5 + colonnes.length + (avancement ? 1 : 0) + (retenue ? 1 : 0)}" class="vide">Aucun lot</td></tr>`}</tbody>
+    <tbody>${corps || `<tr><td colspan="${5 + colonnes.length + (avance ? 1 : 0) + (avancement ? 1 : 0) + (retenue ? 1 : 0)}" class="vide">Aucun lot</td></tr>`}</tbody>
     <tfoot>${pied}</tfoot>
   </table>
   ${avancement && lignes.some(l => l.ecart !== null && Math.abs(l.ecart) > 10) ? '<p class="note"><span class="ecart">En ambre</span> : plus de 10 points d’écart entre le facturé et l’avancement du planning.</p>' : ''}

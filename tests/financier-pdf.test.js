@@ -121,6 +121,16 @@ describe('informations affichées', () => {
     assert.match(html, /Avec travaux supplémentaires/)
   })
 
+  test('situations : colonne « Marché HT », avance seulement si un lot en a une', () => {
+    const html = htmlSuiviFinancier({ ...BASE, onglets: { situations: true } })
+    assert.match(html, /<th class="m">Marché HT<\/th><th class="m">Situation n°01/)
+    assert.doesNotMatch(html, /Avance HT/)
+    const lots = LOTS.map(l => l.id === 'L1' ? { ...l, lot_entreprises: [{ ...l.lot_entreprises[0], avance_ht: 1500 }] } : l)
+    const t = buildTableau(lots, LIGNES, [], 1.2, SOUS_TRAITANTS)
+    const avec = htmlSuiviFinancier({ ...BASE, tableau: t, suivi: suiviSituations(t.lots, SITUATIONS, CASES), onglets: { situations: true } })
+    assert.match(avec, /<th class="m">Marché HT<\/th><th class="m">Avance HT<\/th><th class="m">Situation n°01/)
+  })
+
   test('situations sans avancement ni retenue', () => {
     const html = htmlSuiviFinancier({ ...BASE, onglets: { situations: true }, options: { avancement: false, retenue: false } })
     assert.doesNotMatch(html, /Avancement planning/)

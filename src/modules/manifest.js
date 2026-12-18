@@ -89,15 +89,26 @@ export const phases = [
         exterieur: true,
       },
       {
-        // Les plans de l'affaire, ceux que les visites affichent : rangés et
-        // consultés ici, sur la tablette en réunion, même sans réseau
+        // Les plans de l'affaire (ceux que les visites annotent) et tous les
+        // autres documents, rangés dans des dossiers libres et consultés sur
+        // la tablette en réunion, même sans réseau (migration 095)
+        id: 'documents',
+        label: 'Documents',
+        icon: 'FileText',
+        path: 'documents',
+        component: lazy(() => import('./chantier/documents')),
+        enabled: true,
+        description: 'Plans et documents du projet, consultables en visite',
+      },
+      {
+        // Ancienne adresse du module « Plans » : renvoie au dossier « Plans »
         id: 'plans',
         label: 'Plans',
         icon: 'Map',
         path: 'plans',
-        component: lazy(() => import('./chantier/plans')),
+        component: lazy(() => import('./chantier/documents/RedirectionPlans')),
         enabled: true,
-        description: 'Plans du projet, consultables en visite',
+        horsMenu: true,
       },
       {
         id: 'opr',

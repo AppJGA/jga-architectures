@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useContext, useMemo } from 'react'
 import { Search, Plus, Camera, MapPin, Pencil, MoreHorizontal, WifiOff, AlertTriangle, X, LogOut, Lock, RefreshCw, CornerDownRight } from 'lucide-react'
-import { IconeFtm, IconeAvancement, IconePresence, IconeSuite, IconePlans } from '../../../shared/icones/IconesAffaire'
+import { IconeFtm, IconeAvancement, IconePresence, IconeSuite, IconeDocuments } from '../../../shared/icones/IconesAffaire'
 import { FILTRES_VISITE, filtreVisite, groupesVisite, compteursVisite } from './visiteLogique'
 import { STATUTS, infosStatut, estEnRetard, libelleZone, peutModifierRemarque, auteurExterieur, miseEnForme, COULEUR_SURLIGNE } from './crLogique'
 import { useCr } from './CrContexte'
@@ -12,7 +12,7 @@ import { creerRemarqueAdressee, champsModification, champsDepot } from './ranger
 import { usePhotosRemarque, PhotosContexte } from './usePhotosRemarque'
 import { PhotosDeRemarque } from './PhotosRemarque'
 import { usePlansCr } from './PlansContexte'
-import { PanneauPlansVisite } from './PanneauPlansVisite'
+import { PanneauDocumentsVisite } from './PanneauDocumentsVisite'
 import { ftmDeRemarque, resumeFtm } from '../ftm/lienFtm'
 import { useAuth } from '../../../core/auth/useAuth'
 import { useEnregistrementVisite } from './enregistrement/useEnregistrementVisite'
@@ -513,9 +513,9 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
           {(peutEnregistrer || (robot.disponible && robot.etat !== 'pret')) && (
             <BoutonRobot robot={robot} onOuvrirPanneau={() => setPanneau({ type: 'enregistrements' })} />
           )}
-          {plansVisite.disponible && plansVisite.plans.length > 0 && (
-            <button type="button" onClick={() => setPanneau({ type: 'plans' })} style={bouton()} title="Consulter les plans de l’affaire">
-              <IconePlans size={20} /> Plans
+          {plansVisite.disponible && (
+            <button type="button" onClick={() => setPanneau({ type: 'plans' })} style={bouton()} title="Consulter les plans et documents de l’affaire">
+              <IconeDocuments size={20} /> Documents
             </button>
           )}
           {pieces?.pieces.length > 0 && (
@@ -674,7 +674,7 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
           onFermer={() => setPanneau(null)}
         />
       )}
-      {panneau?.type === 'plans' && <PanneauPlansVisite onFermer={() => setPanneau(null)} />}
+      {panneau?.type === 'plans' && <PanneauDocumentsVisite onFermer={() => setPanneau(null)} />}
       {panneau?.type === 'pieces' && pieces && (
         <Panneau titre="Pièces écrites" onFermer={() => setPanneau(null)}>
           {pieces.horsLigne && (

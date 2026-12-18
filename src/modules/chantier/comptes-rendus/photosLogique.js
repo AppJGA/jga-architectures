@@ -81,12 +81,14 @@ export function resumeOrphelines(fichiers) {
   const couverture = (f) => f.bucket === 'affaires-photos'
   // PDF de devis du suivi financier (migration 088) : un fichier chacun
   const devis = (f) => f.bucket === 'devis'
-  const photos = new Set(liste.filter((f) => f.bucket !== 'cr-plans' && !couverture(f) && !devis(f)).map(base))
+  // Documents de l'affaire (migration 095) : un fichier chacun
+  const document = (f) => f.bucket === 'documents'
+  const photos = new Set(liste.filter((f) => f.bucket !== 'cr-plans' && !couverture(f) && !devis(f) && !document(f)).map(base))
   const plans = new Set(liste.filter((f) => f.bucket === 'cr-plans').map(base))
   // Une couverture d'affaire (migration 075) : un fichier, pas de miniature
   const couvertures = liste.filter(couverture).length
   const taille = liste.reduce((s, f) => s + (Number(f.taille) || 0), 0)
-  return { photos: photos.size, plans: plans.size, couvertures, devis: liste.filter(devis).length, fichiers: liste.length, taille }
+  return { photos: photos.size, plans: plans.size, couvertures, devis: liste.filter(devis).length, documents: liste.filter(document).length, fichiers: liste.length, taille }
 }
 
 // Par paquets : l'API du stockage limite le nombre de fichiers par suppression
@@ -97,11 +99,12 @@ export function paquets(liste, taille = 100) {
 }
 
 // « 2 photos, 1 plan, 1 photo de couverture »
-export function libelleFichiers({ photos = 0, plans = 0, couvertures = 0, devis = 0 }) {
+export function libelleFichiers({ photos = 0, plans = 0, couvertures = 0, devis = 0, documents = 0 }) {
   const parts = []
   if (photos) parts.push(`${photos} photo${photos > 1 ? 's' : ''}`)
   if (plans) parts.push(`${plans} plan${plans > 1 ? 's' : ''}`)
   if (couvertures) parts.push(`${couvertures} photo${couvertures > 1 ? 's' : ''} de couverture`)
   if (devis) parts.push(`${devis} devis`)
+  if (documents) parts.push(`${documents} document${documents > 1 ? 's' : ''}`)
   return parts.join(', ')
 }

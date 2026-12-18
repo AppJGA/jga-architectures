@@ -78,6 +78,7 @@ function useAffaireStats(affaireId) {
     financierEtudeDernierePhase: null, financierEtudeEnvActuelle: null,
     crTotal: 0, crEmis: 0, crDernierDate: null, crProchaineReunion: null, remarquesAFaire: 0,
     plans: null,
+    documents: 0,
   })
   useEffect(() => {
     if (!affaireId) return
@@ -97,7 +98,8 @@ function useAffaireStats(affaireId) {
       supabase.from('planning_etude_jalons').select('id, label, semaine, annee, couleur').eq('affaire_id', affaireId).order('annee').order('semaine'),
       supabase.from('suivi_financier_etude').select('*').eq('affaire_id', affaireId),
       supabase.from('affaire_plans').select('id', { count: 'exact', head: true }).eq('affaire_id', affaireId),
-    ]).then(([crData, remAFaire, t, lots, le, lf, pl, ja, fa, ea, ej, sfe, pa]) => {
+      supabase.from('affaire_documents').select('id', { count: 'exact', head: true }).eq('affaire_id', affaireId),
+    ]).then(([crData, remAFaire, t, lots, le, lf, pl, ja, fa, ea, ej, sfe, pa, docs]) => {
       const lotsTotalHt = le.data?.reduce((sum, x) => sum + (x.montant_marche_ht ?? 0), 0) ?? 0
       const activeLignes = lf.data?.filter(ligneComptee) ?? []
       const financierSupplementsHt = activeLignes.reduce((s, l) => s + (l.montant_ht ?? 0), 0)
@@ -188,6 +190,8 @@ function useAffaireStats(affaireId) {
         financierEtudeEnvActuelle: derniereSfe ? { ht: derniereSfe.enveloppe_ht ?? null, ttc: derniereSfe.enveloppe_ttc ?? null } : null,
         // Sans la migration 041, la tuile se tait
         plans: pa.error ? null : (pa.count ?? 0),
+        // Sans la migration 095, les seuls plans
+        documents: docs.error ? 0 : (docs.count ?? 0),
       })
     })
   }, [affaireId])
@@ -785,13 +789,19 @@ function PhaseSection({ phase, affaire, stats, affaireId, navigate, rangBase }) 
                 )
               )}
 
-              {isChantier && mod.id === 'plans' && stats.plans != null && (
-                stats.plans === 0 ? (
-                  <p style={{ fontSize: 12, color: 'var(--jga-beige)' }}>Aucun plan — importer le jeu de plans</p>
+              {isChantier && mod.id === 'documents' && stats.plans != null && (
+                stats.plans === 0 && !stats.documents ? (
+                  <p style={{ fontSize: 12, color: 'var(--jga-beige)' }}>Aucun document — importer le jeu de plans</p>
                 ) : (
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
                     <p style={{ fontSize: 22, fontWeight: 500, color: '#1F1B17' }}>{stats.plans}</p>
                     <span style={{ fontSize: 12, color: '#5E5854' }}>plan{stats.plans > 1 ? 's' : ''}</span>
+                    {stats.documents > 0 && (
+                      <>
+                        <p style={{ fontSize: 22, fontWeight: 500, color: '#1F1B17', marginLeft: 8 }}>{stats.documents}</p>
+                        <span style={{ fontSize: 12, color: '#5E5854' }}>document{stats.documents > 1 ? 's' : ''}</span>
+                      </>
+                    )}
                   </div>
                 )
               )}

@@ -1,22 +1,36 @@
 import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
 import { X } from 'lucide-react'
-import { IconePlans } from '../../../shared/icones/IconesAffaire'
 import { Panneau } from './PanneauxVisite'
+import { useAuth } from '../../../core/auth/useAuth'
+import { useDocuments } from '../documents/useDocuments'
+import { ExplorateurDocuments } from '../documents/ExplorateurDocuments'
+import { VisionneuseDocument } from '../documents/VisionneuseDocument'
+import { DOSSIER_PLANS } from '../documents/documentsLogique'
 import { PlanPleinEcran } from './PlanPleinEcran'
 import { usePlansCr } from './PlansContexte'
 import { versionCourante } from './plansLogique'
 import { infosStatut } from './crLogique'
 
-// ─── Bouton « Plans » du mode Visite ─────────────────────────────────────────
+// ─── Bouton « Documents » du mode Visite ─────────────────────────────────────
 //
-// Les plans de l'affaire, sans quitter la visite : la liste, puis le plan en
-// plein écran avec les pastilles des remarques de cette visite. Images lues
-// comme le reste de la visite (copies emportées sur l'appareil sans réseau).
+// Les documents de l'affaire (module « Documents »), sans quitter la visite,
+// rangés comme au bureau mais en consultation seule. Un plan s'ouvre en plein
+// écran avec les pastilles des remarques de cette visite ; un autre document
+// dans la visionneuse. Images et fichiers lus sur les copies emportées sur
+// l'appareil sans réseau. Un intervenant extérieur ne voit que « Plans » (la
+// base ne lui rend aucun autre document).
 
-export function PanneauPlansVisite({ onFermer }) {
+export function PanneauDocumentsVisite({ onFermer }) {
+  const { affaireId } = useParams()
+  const { estAgence } = useAuth()
   const { plans, versions, pastilles, remarques, liens, obtenirLiens } = usePlansCr()
+  const docs = useDocuments(affaireId)
+  const racine = estAgence !== false && docs.disponible
+  const [dossier, setDossier] = useState(null)
   const [ouvert, setOuvert] = useState(null)
   const [selection, setSelection] = useState(null)
+  const [docOuvert, setDocOuvert] = useState(null)
 
   useEffect(() => {
     const chemins = plans.map((p) => versionCourante(versions, p.id)?.chemin_apercu).filter(Boolean)
@@ -62,36 +76,25 @@ export function PanneauPlansVisite({ onFermer }) {
     )
   }
 
+  if (docOuvert) {
+    return <VisionneuseDocument key={docOuvert.id} document={docOuvert} lire={docs.lire} onFermer={() => setDocOuvert(null)} />
+  }
+
   return (
-    <Panneau titre="Plans de l’affaire" onFermer={onFermer}>
-      {plans.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 14, color: '#5E5854' }}>Aucun plan pour cette affaire : ils s’importent dans le module « Plans ».</p>
+    <Panneau titre="Documents de l’affaire" onFermer={onFermer}>
+      {plans.length === 0 && docs.documents.length === 0 && docs.dossiers.length === 0 ? (
+        <p style={{ margin: 0, fontSize: 14, color: '#5E5854' }}>Aucun document pour cette affaire : ils s’importent dans le module « Documents ».</p>
       ) : (
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10 }}>
-          {plans.map((p) => {
-            const version = versionCourante(versions, p.id)
-            const nb = pastilles.filter((x) => x.plan_id === p.id).length
-            const apercu = version && liens.get(version.chemin_apercu)
-            return (
-              <li key={p.id}>
-                <button type="button" onClick={() => setOuvert(p.id)}
-                  style={{ width: '100%', padding: 0, border: '0.5px solid rgba(0,0,0,0.12)', background: 'white', cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', aspectRatio: '4 / 3', background: '#F1EFE8', overflow: 'hidden' }}>
-                    {apercu
-                      ? <img src={apercu} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', background: 'white' }} />
-                      : <IconePlans size={28} color="#C9C4C0" />}
-                  </span>
-                  <span style={{ padding: '10px 12px', minHeight: 44 }}>
-                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: '#1F1B17' }}>{p.nom}</span>
-                    <span style={{ display: 'block', fontSize: 12, color: '#9C9591' }}>
-                      {version ? `Indice ${version.indice}` : ''}{nb ? ` · ${nb} pastille${nb > 1 ? 's' : ''}` : ''}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        <ExplorateurDocuments
+          compact
+          donnees={{ dossiers: docs.dossiers, plans, versions, documents: docs.documents, liens }}
+          ouvert={racine ? dossier : (dossier ?? DOSSIER_PLANS)}
+          racine={racine}
+          onOuvrirDossier={setDossier}
+          onOuvrirPlan={(p) => setOuvert(p.id)}
+          onOuvrirDocument={setDocOuvert}
+          nbPastilles={(id) => pastilles.filter((x) => x.plan_id === id).length}
+        />
       )}
     </Panneau>
   )

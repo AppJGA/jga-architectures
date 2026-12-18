@@ -16,13 +16,14 @@ function fmtJour(iso) {
   return iso ? new Date(iso).toLocaleDateString('fr-FR') : ''
 }
 
-export function CartePlan({ plan, version, nbPastilles, liens, peutGerer, onOuvrir, onVersion, onRenommer, onSupprimer }) {
+// `actionsEnPlus` : boutons ajoutés par le module Documents (« Déplacer vers… »)
+export function CartePlan({ plan, version, nbPastilles, liens, peutGerer, onOuvrir, onVersion, onRenommer, onSupprimer, actionsEnPlus = null }) {
   const [renommage, setRenommage] = useState(null)
   return (
     <div style={{ background: 'white', border: '0.5px solid rgba(0,0,0,0.1)', display: 'flex', flexDirection: 'column' }}>
       <button type="button" onClick={onOuvrir} style={{ padding: 0, border: 'none', background: '#F1EFE8', cursor: 'pointer', aspectRatio: '4 / 3', overflow: 'hidden' }}>
         {version && liens.get(version.chemin_apercu)
-          ? <img src={liens.get(version.chemin_apercu)} alt={plan.nom} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', background: 'white' }} />
+          ? <img src={liens.get(version.chemin_apercu)} alt={plan.nom} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', background: 'white' }} />
           : <IconePlans size={28} color="#C9C4C0" />}
       </button>
       <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -47,6 +48,7 @@ export function CartePlan({ plan, version, nbPastilles, liens, peutGerer, onOuvr
             <button type="button" onClick={() => setRenommage(plan.nom)} title="Renommer" data-compact style={{ padding: 4, border: 'none', background: 'none', cursor: 'pointer', color: '#9C9591' }}>
               <Pencil size={12} />
             </button>
+            {actionsEnPlus}
             <BoutonSupprimer onConfirm={onSupprimer} />
           </div>
         )}

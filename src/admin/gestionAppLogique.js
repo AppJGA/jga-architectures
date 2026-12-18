@@ -24,6 +24,7 @@ const SORTES = [
   { sorte: 'couvertures', libelle: 'Photos des affaires', buckets: ['affaires-photos'] },
   { sorte: 'etat-des-lieux', libelle: 'États des lieux', buckets: ['edl'] },
   { sorte: 'devis', libelle: 'Devis des entreprises', buckets: ['devis'] },
+  { sorte: 'documents', libelle: 'Documents des affaires', buckets: ['documents'] },
 ]
 
 /**

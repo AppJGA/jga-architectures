@@ -15,12 +15,14 @@ import {
 // page est convertie sur l'appareil puis envoyée, l'une après l'autre : une
 // page en échec n'arrête pas les suivantes. Rien n'est envoyé avant
 // « Importer ». Fermé par ✕, Annuler ou Échap (pas pendant l'envoi).
+// `dossierId` : le sous-dossier de « Plans » ouvert, où vont les nouveaux
+// plans (une nouvelle version garde le dossier de son plan).
 
 const VIGNETTES_MAX = 40 // par fichier : au-delà, la page est listée sans vignette
 
 const MESSAGES = { vide: 'Donnez un nom à ce plan.', doublon: 'Même nom qu’une autre page de l’import.' }
 
-export function ImportPlans({ fichiers, plansCr, onFermer }) {
+export function ImportPlans({ fichiers, plansCr, dossierId = null, onFermer }) {
   const [infos, setInfos] = useState(null) // Map id → { fichier, doc, nbPages }
   const [pages, setPages] = useState([])
   const [vignettes, setVignettes] = useState(() => new Map()) // cle → url
@@ -92,7 +94,7 @@ export function ImportPlans({ fichiers, plansCr, onFermer }) {
         const options = { rendu, sourceNom: info.fichier.name, sourcePage: info.doc ? p.page : null }
         const cible = versionDe(p)
         if (cible && planDe(cible)) await plansCr.nouvelleVersion(planDe(cible), options)
-        else await plansCr.importer({ ...options, nom: p.nom.trim() })
+        else await plansCr.importer({ ...options, nom: p.nom.trim(), dossierId })
       } catch (err) {
         echecs.push({ nom: p.nom, message: err?.message ?? String(err) })
       }

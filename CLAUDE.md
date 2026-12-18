@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2097 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2136 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -192,7 +192,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 94 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 96 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -374,20 +374,51 @@ création avec reprise de la visite précédente) et `useCompteRendu` (un CR).
   émis gardent la leur, et un plan ou une version qu'ils affichent ne se
   supprime pas. La visionneuse (`VisionneusePlan.jsx`) garde ses calculs de
   zoom dans `plansLogique.js`.
-  **Module « Plans »** (phase chantier, `src/modules/chantier/plans/`,
-  conception `docs/superpowers/specs/2026-10-21-module-plans-design.md`,
-  remplace l'ancienne rubrique « Documents · bientôt ») : **les mêmes
-  plans**, aucune table de plus. Import d'un **jeu de plans** (`ImportPlans`,
-  règle pure `importPlansLogique.js`, testée) : toutes les pages de chaque
-  PDF, cochées, nom d'après le fichier (« – p. N ») ; une page qui porte le
-  nom d'un plan existant (`cleNom`) en devient la **nouvelle version**, sauf
-  « en faire un nouveau plan » ; deux pages cochées du même nom bloquent.
-  Ouvert avec réseau, le module recopie sur l'appareil aperçu et image de
-  la version courante de chaque plan (`cheminsAGarder`, `garderImages`) ;
-  « Préparer pour le chantier » a son étape « Plans ». Bouton **« Plans »
-  du mode Visite** (`PanneauPlansVisite`) : liste puis plein écran
-  (`PlanPleinEcran`, commun au module) avec les pastilles de la visite ;
+  **Module « Documents »** (phase chantier, `src/modules/chantier/documents/`,
+  migration 095, ancien module « Plans » — `/plans` redirige vers
+  `/documents?dossier=plans`, `RedirectionPlans`) : les plans **et tous les
+  autres documents** de l'affaire (fiches produits, attestations…), rangés
+  comme dans un Drive (demande de l'agence, 2026-12-18). Dossiers
+  `affaire_dossiers`, **un seul niveau**, sauf dans « Plans » qui a ses
+  sous-dossiers (`dans_plans`). Le dossier **« Plans » n'est pas une ligne**
+  (`DOSSIER_PLANS`) : toujours là, ni renommé ni supprimé, nom réservé. Un
+  plan porte `affaire_plans.dossier_id` (sous-dossier, nul = racine de
+  « Plans ») ; les autres documents sont `affaire_documents` (tout format,
+  25 Mo, gardés tels quels dans le stockage privé `documents`,
+  `<affaire>/documents/<uuid>-<nom>`, `cheminDocument`), **agence seule**.
+  **Seuls les plans s'annotent** : un plan ne sort pas de « Plans », un
+  document n'y entre pas (`depot`, et déclencheurs `*_verifier_dossier` en
+  base) ; un dossier ne change pas de côté. Supprimer un dossier ne supprime
+  rien d'autre : son contenu remonte (`on delete set null`). Règles pures
+  dans `documentsLogique.js` (testé, `tests/documents.test.js`) : contenu
+  d'un dossier, fil d'Ariane, dépôt permis, « Déplacer vers… », noms.
+  Écran commun au module et à la visite : `ExplorateurDocuments` (tuiles
+  de dossier et fil d'Ariane = cibles `data-cible-dossier`). **Glisser** :
+  `useGlisserDocuments`, événements pointeur, 6 px à la souris, **appui
+  long** (400 ms) au doigt — sinon la liste défile —, `touchmove` bloqué
+  pendant le geste, `pointercancel` / Échap = rien, clic suivant avalé ;
+  menu « Déplacer vers… » sur chaque fiche. Fichiers glissés depuis
+  l'ordinateur : importés dans le dossier sous la souris, sinon l'ouvert
+  (côté « Plans » : PDF et images, par `ImportPlans` avec `dossierId`).
+  Dossier ouvert dans l'adresse (`?dossier=`). Lecture
+  (`VisionneuseDocument`) : image telle quelle, PDF page par page
+  (`pagesEnImages`), autre format : Ouvrir / Télécharger. **Hors ligne** :
+  ouvert avec réseau, le module recopie images des plans (`garderImages`) et
+  **tous les documents** dans la base IndexedDB à part `jga-documents`
+  (`documentsLocaux.js`, budget 300 Mo, copies d'une affaire qui n'existent
+  plus retirées) ; `lire` prend la copie d'abord (un chemin ne change
+  jamais de fichier). « Préparer pour le chantier » a son étape « Plans et
+  documents ». Import d'un **jeu de plans** (`ImportPlans`, règle pure
+  `importPlansLogique.js`, testée dans `documents-plans.test.js`) : toutes
+  les pages de chaque PDF, cochées, nom d'après le fichier (« – p. N ») ;
+  une page qui porte le nom d'un plan existant (`cleNom`) en devient la
+  **nouvelle version**, sauf « en faire un nouveau plan » ; deux pages
+  cochées du même nom bloquent. Bouton **« Documents » du mode Visite**
+  (`PanneauDocumentsVisite`) : le même explorateur en consultation, plan en
+  plein écran (`PlanPleinEcran`) avec les pastilles de la visite ;
   `PlansContexte` porte pour cela `liens`, `obtenirLiens` et `remarques`.
+  Un extérieur n'y voit que « Plans ». Sans la 095, seul le côté « Plans »
+  existe (message), plans non rangeables.
 - **Tableau de bord d'une visite** (`CrAccueil`, dans `CrDetail.jsx`) : le
   bloc Remarques en tête, puis les tuiles dans l'ordre voulu par l'agence —
   Présences, Avancement, Prochaine visite, Enregistrement, Plans, Généralités — **toujours trois
@@ -803,7 +834,8 @@ lot 1 : `docs/superpowers/plans/2026-11-17-etat-des-lieux-lot1-preparer.md`.
   bas). **La règle restrictive de stockage
   de la migration 060 est remplacée en bloc** : toute future migration qui
   ajoute un bucket doit répéter la liste complète, `edl` compris (sinon ce
-  bucket s'ouvre à tout compte agence).
+  bucket s'ouvre à tout compte agence) — dernière version : 095, avec
+  `devis` et `documents`.
 - **Charte** : l'import est une fenêtre (portail, fond papier, liseré
   `--affaire-accent`, zone de dépôt en pointillés) comme celui des pièces
   écrites ; onglets soulignés des étages comme la to-do list ; angles

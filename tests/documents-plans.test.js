@@ -1,4 +1,4 @@
-// Module Plans : import d'un jeu de plans, préparation pour le chantier.
+// Module Documents, côté plans : import d'un jeu de plans, préparation pour le chantier.
 
 import assert from 'node:assert/strict'
 import { test, describe } from 'node:test'
@@ -6,7 +6,7 @@ import { test, describe } from 'node:test'
 import {
   nomPropose, cibleDe, pagesProposees, renommerPage, forcerNouveau, cocherPage,
   problemesImport, pagesAEnvoyer, versionDe,
-} from '../src/modules/chantier/plans/importPlansLogique.js'
+} from '../src/modules/chantier/documents/importPlansLogique.js'
 import { etapesPreparation } from '../src/modules/chantier/comptes-rendus/horsLigne/preparationLogique.js'
 import { cheminsAGarder } from '../src/modules/chantier/comptes-rendus/plansLogique.js'
 
@@ -65,9 +65,9 @@ describe('problèmes avant l’import', () => {
 })
 
 describe('préparation pour le chantier', () => {
-  test('les plans de l’affaire sont une étape', () => {
-    const etape = etapesPreparation('A1', null).find((e) => e.cle === 'plans')
-    assert.deepEqual([etape?.chemin, etape?.plans], ['/affaires/A1/plans', true])
+  test('les plans et documents de l’affaire sont une étape', () => {
+    const etape = etapesPreparation('A1', null).find((e) => e.cle === 'documents')
+    assert.deepEqual([etape?.chemin, etape?.documents], ['/affaires/A1/documents', true])
   })
 })
 

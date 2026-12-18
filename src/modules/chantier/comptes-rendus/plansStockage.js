@@ -55,11 +55,15 @@ async function retirerFichiers(versions) {
   if (error) console.warn('Nettoyage des plans :', error)
 }
 
-/** Nouveau plan, version A */
-export async function importerPlan(affaireId, { nom, ordre, rendu, sourceNom, sourcePage }) {
+/**
+ * Nouveau plan, version A. `dossierId` : sous-dossier de « Plans » (module
+ * Documents, migration 095) ; envoyé seulement s'il est donné, une base sans
+ * la 095 n'ayant pas la colonne.
+ */
+export async function importerPlan(affaireId, { nom, ordre, rendu, sourceNom, sourcePage, dossierId = null }) {
   const fichiers = await envoyerFichiersPlan(affaireId, rendu)
   const { data: plan, error } = await supabase.from('affaire_plans')
-    .insert({ affaire_id: affaireId, nom, ordre }).select().single()
+    .insert({ affaire_id: affaireId, nom, ordre, ...(dossierId ? { dossier_id: dossierId } : {}) }).select().single()
   if (error) {
     await retirerFichiers([fichiers])
     throw error

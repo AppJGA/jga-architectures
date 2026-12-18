@@ -36,6 +36,8 @@ async function chargerExemples({ affaireId, crId, lots }) {
     supabase.from('cr_remarques')
       .select('description, lot_id, interlocuteur_id, copie_destinataire, suivi_id, created_by, cr_id, affaire_id, a_valider, lots(nom), comptes_rendus!inner(statut, affaire_id)')
       .eq('comptes_rendus.statut', 'emis')
+      // Pas les entrées de la Vie du chantier (migration 098) : sans numéro
+      .not('numero', 'is', null)
       .order('created_at', { ascending: false })
       .limit(REMARQUES_LUES),
     supabase.from('profiles').select('id').eq('type_compte', 'exterieur'),

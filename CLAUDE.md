@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2154 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
+npm test         # 2168 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, vie du chantier, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -196,7 +196,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 97 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 98 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -310,6 +310,32 @@ création avec reprise de la visite précédente) et `useCompteRendu` (un CR).
   extérieur ni pour les propositions de l'IA. Sans la 096 (sonde dans
   `useCompteRendu`, `plusieursDestinataires` du `CrContexte`), rien ne
   change à l'écran.
+- **Vie du chantier** (demande de l'agence, 2026-12-18, migration 098,
+  `vieChantierLogique.js`, `VieChantier.jsx`, testé dans
+  `vie-chantier.test.js`) : à chaque visite, photos et quelques mots sur
+  l'avancement général, **sans destinataire** (suivi photographique demandé
+  par certains maîtres d'ouvrage, utile pour remettre le planning à jour).
+  Une entrée = une ligne `cr_remarques` de la section `type_section =
+  'vie_chantier'`, créée à la première entrée (`assurerSectionVieChantier`,
+  par la file : hors ligne aussi) : statut `pour_memoire`, ni échéance, ni
+  numéro (la 098 retire la numérotation du déclencheur pour cette section),
+  texte facultatif si photos. **Repart à vide à chaque visite**, pas même un
+  rappel de la précédente (choix de l'agence) : `preparerReprise` écarte la
+  section, donc ses entrées et leurs photos. Partie `PartieVieChantier`, en
+  tête du mode Visite (hors des filtres) et de l'éditeur de bureau ;
+  `PanneauRemarque` reçoit `vieChantier` (texte, dictée, photos, zone).
+  `CrDetail` passe `sectionsRemarques` (`sansVieChantier`) à tout ce qui
+  compte, filtre ou propose (accueil, éditeur, mode Visite, IA) et
+  `toutesSections` à la partie ; les points en cours de la liste des visites
+  et les exemples de l'IA écartent les lignes sans `numero`. Numéro : VI si
+  elle a une entrée, les remarques passent en VII / VIII
+  (`numeroterParties`, `ordonnerParties` la place avant elles) ; sans
+  entrée, rien ne bouge. PDF : après les généralités, avant les remarques
+  (`blocVieChantier`), dans toutes les versions par entreprise ; réglages
+  `vieChantier` (coché) et `photosVie` (grandes par défaut, photos chargées
+  à part, `images.photosVie`) ; décochée, les parties reprennent leurs
+  numéros. Sans la 098 (sonde `vie_chantier_disponible()`, `vieChantier` du
+  `CrContexte`), la partie n'apparaît pas.
 - **Couleur du lot** (demande de l'agence, 2026-12-18, aucune migration :
   `lots.couleur` de la 008, celle du planning) : fond pâle des remarques
   sur la tablette et au bureau (`fondRemarque` — le lot du groupe où la

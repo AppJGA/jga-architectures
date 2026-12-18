@@ -5,9 +5,10 @@
 // déjà prêtes (data URL JPEG) ; testée par tests/rapport.test.js.
 
 import { infosStatut, estEnRetard, affichagePresence, grouperParZone, libelleZone, auteurExterieur, miseEnForme, COULEUR_SURLIGNE } from './crLogique'
-import { estPartieRemarques, groupesDestinataires, libelleLot, autresDestinataires, aPourDestinataire, destinatairesPlaces, remarquesInvitees, cleGroupe, aussiPour, champsDestinataire } from './remarquesLogique'
+import { estPartieRemarques, numeroterParties, groupesDestinataires, libelleLot, autresDestinataires, aPourDestinataire, destinatairesPlaces, remarquesInvitees, cleGroupe, aussiPour, champsDestinataire } from './remarquesLogique'
 import { normaliserGeneralites } from './generalitesLogique'
 import { estConvoqueAbsent, convocationDe, libelleConvoquesAbsents } from './convocationLogique'
+import { estVieChantier, sectionVieChantier, sansVieChantier, entreesVieChantier, TITRE_VIE_CHANTIER } from './vieChantierLogique'
 
 // Contenu du PDF, élément par élément (demande de l'agence, à la place de
 // l'ancien choix « complet / synthèse ») : la page de garde est toujours
@@ -26,6 +27,8 @@ export const REGLAGES_DEFAUT = {
   plans: 'les_deux',        // aucun | extraits | planches | les_deux
   zones: 'non',             // non (par lot) | grouper : regrouper les remarques par zone
   avancement: 'oui',        // oui | non : tableau d'avancement des lots
+  vieChantier: true,        // Vie du chantier (migration 098), avant les remarques
+  photosVie: 'grandes',     // petites | grandes : ses photos, qui en sont l'essentiel
 }
 
 export const PIED_AGENCE = 'JGA Architectes • 69 rue de la République, 69002 Lyon • contact@jga-architectes.fr'
@@ -54,6 +57,8 @@ export function selectionnerSections(sections, reglages) {
   // lesquels elle est placée dans cette partie (migration 096) — la version
   // d'un lot la prend là où le lot apparaît, pas sous un autre destinataire
   const garde = (rem, section) => {
+    // La Vie du chantier vaut pour tous : gardée dans chaque version
+    if (estVieChantier(section)) return true
     if (r.closes === 'masquer' && infosStatut(rem).clos) return false
     if (!r.destinataire) return true
     if (sansDestinataire(rem)) return r.inclureGenerales
@@ -134,9 +139,9 @@ export const tableauFin = {
   paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 4, paddingBottom: () => 4,
 }
 
-export function lignePhotos(photos, taille) {
+export function lignePhotos(photos, taille, largeurTotale = LARGEUR_UTILE * 0.84 - 12) {
   const parLigne = taille === 'grandes' ? 2 : 3
-  const largeur = (LARGEUR_UTILE * 0.84 - 8 * (parLigne - 1) - 12) / parLigne
+  const largeur = (largeurTotale - 8 * (parLigne - 1)) / parLigne
   const lignes = []
   for (let i = 0; i < photos.length; i += parLigne) {
     const morceau = photos.slice(i, i + parLigne)
@@ -305,6 +310,13 @@ export function definitionPdf({ cr, affaire, sections, presences, convocations =
   const reglages = reglagesEffectifs(brut)
   const num = String(cr.numero).padStart(2, '0')
   const contexte = { lots, interlocuteurs, zones, profils, dateReference: cr.date_reunion, images, reglages }
+  // Vie du chantier (migration 098) : sa propre partie, avant les remarques.
+  // Décochée, elle ne décale plus les numéros des parties suivantes.
+  const vie = sectionVieChantier(sections)
+  const vieImprimee = reglages.vieChantier && entreesVieChantier(vie).length > 0
+  const sectionsRemarques = vie && !vieImprimee && entreesVieChantier(vie).length > 0
+    ? numeroterParties(sansVieChantier(sections), normaliserGeneralites(generalites).parties.length)
+    : sansVieChantier(sections)
   const prochaine = cr.date_prochaine_reunion
     ? `${jour(cr.date_prochaine_reunion, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${cr.heure_prochaine_reunion ? ` à ${cr.heure_prochaine_reunion.slice(0, 5)}` : ''}`
     : 'À définir'
@@ -312,7 +324,7 @@ export function definitionPdf({ cr, affaire, sections, presences, convocations =
   // Regroupement par zone : la structure en sections laisse place aux zones du
   // planning, le titre de section restant rappelé sur chaque remarque.
   const contenuZones = () => {
-    const toutes = (sections ?? []).flatMap((s) => [
+    const toutes = sectionsRemarques.flatMap((s) => [
       ...(s.sousSections ?? []).flatMap((ss) => (ss.remarques ?? []).map((r) => ({ ...r, _section: `${s.numero_romain} · ${ss.code}` }))),
       ...(s.directRemarques ?? []).map((r) => ({ ...r, _section: s.numero_romain })),
       // Une invitée seulement si sa partie l'a écartée (version d'un destinataire)
@@ -335,7 +347,7 @@ export function definitionPdf({ cr, affaire, sections, presences, convocations =
   // Parties VI et VII : un intertitre par destinataire (lot, rôle), comme les
   // sous-sections des autres parties
   const contenuPartie = (s) => {
-    const remarques = [...(s.directRemarques ?? []), ...(s.sousSections ?? []).flatMap((ss) => ss.remarques ?? []), ...(s.invitees ?? remarquesInvitees(sections ?? [], s.type_section))]
+    const remarques = [...(s.directRemarques ?? []), ...(s.sousSections ?? []).flatMap((ss) => ss.remarques ?? []), ...(s.invitees ?? remarquesInvitees(sectionsRemarques, s.type_section))]
     if (remarques.length === 0) return [tableauRemarques([], contexte)]
     // Une remarque à plusieurs destinataires sous chacun d'eux ; dans la
     // version d'un destinataire, sous lui seul (« À attribuer » gardé)
@@ -351,7 +363,7 @@ export function definitionPdf({ cr, affaire, sections, presences, convocations =
   // Sections « générales » sans aucune remarque (anciens modèles I à V) : rien à
   // imprimer, les généralités les remplacent
   const sansRemarque = (s) => (s.directRemarques ?? []).length === 0 && (s.sousSections ?? []).every((ss) => (ss.remarques ?? []).length === 0)
-  const sectionsImprimees = (sections ?? []).filter((s) => estPartieRemarques(s) || s.type_section === 'intervenants' || !sansRemarque(s))
+  const sectionsImprimees = sectionsRemarques.filter((s) => estPartieRemarques(s) || s.type_section === 'intervenants' || !sansRemarque(s))
 
   const contenuSections = sectionsImprimees.map((s) => ({
     stack: [
@@ -401,10 +413,46 @@ export function definitionPdf({ cr, affaire, sections, presences, convocations =
       ...(reglages.convocations && !reglages.presences ? blocConvoques(presences) : []),
       ...(reglages.avancement === 'oui' ? blocAvancement(avancement) : []),
       ...(reglages.generalites ? blocGeneralites(generalites) : []),
+      ...(vieImprimee ? blocVieChantier(vie, contexte) : []),
       ...(reglages.remarques ? (reglages.zones === 'grouper' ? contenuZones() : contenuSections) : []),
       ...blocPlanches(planches),
     ],
   }
+}
+
+// ─── Vie du chantier (migration 098) ─────────────────────────────────────────
+
+// Une entrée : sa zone, son texte, ses photos sur toute la largeur. Pas de
+// tableau : une entrée aux nombreuses photos doit pouvoir passer la page.
+export function blocVieChantier(section, { zones = [], images = {}, reglages }) {
+  const entrees = entreesVieChantier(section)
+  if (entrees.length === 0) return []
+  const taille = reglages?.photosVie ?? 'grandes'
+  return [{
+    stack: [
+      {
+        margin: [0, 10, 0, 6],
+        table: { widths: ['*'], body: [[{ text: [{ text: `${section.numero_romain}  `, color: COULEUR.orange }, TITRE_VIE_CHANTIER], bold: true, fontSize: 10.5, fillColor: '#FFF8F5' }]] },
+        layout: { hLineWidth: (i) => (i === 1 ? 1.2 : 0), vLineWidth: () => 0, hLineColor: () => COULEUR.orange, paddingLeft: () => 6, paddingTop: () => 5, paddingBottom: () => 5 },
+      },
+      ...entrees.map((e, i) => {
+        const zone = libelleZone(e, zones)
+        const forme = miseEnForme(e)
+        const photos = images.photosVie?.get(e.id) ?? []
+        return {
+          margin: [2, i === 0 ? 0 : 4, 0, 6],
+          stack: [
+            ...(zone ? [{ text: zone, fontSize: 7.5, color: '#1B3A5C', margin: [0, 0, 0, 2] }] : []),
+            ...(e.description ? [{
+              text: e.description, margin: [0, 0, 0, photos.length > 0 ? 4 : 0],
+              bold: forme.gras, italics: forme.italique, ...(forme.surligne && { background: COULEUR_SURLIGNE }),
+            }] : []),
+            ...lignePhotos(photos, taille, LARGEUR_UTILE - 4),
+          ],
+        }
+      }),
+    ],
+  }]
 }
 
 // ─── Généralités (parties I à V, migration 055) ──────────────────────────────

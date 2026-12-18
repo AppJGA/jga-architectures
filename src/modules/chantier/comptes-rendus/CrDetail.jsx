@@ -32,6 +32,7 @@ import { compterPresents, FAMILLES_STATUT, infosStatut, estEnRetard } from './cr
 import { CrContexte } from './CrContexte'
 import { PhotosContexte } from './usePhotosRemarque'
 import { ordonnerParties, numeroterParties } from './remarquesLogique'
+import { sansVieChantier } from './vieChantierLogique'
 import { GeneralitesVue } from './GeneralitesVue'
 import { generalitesAImprimer, normaliserGeneralites } from './generalitesLogique'
 import { useGeneralites } from '../../../shared/hooks/useGeneralites'
@@ -537,7 +538,7 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
     photos, liens, ajouterPhotos, remplacerPhoto, modifierLegendePhoto, supprimerPhoto, liensPhotos,
     pastilles, placerPastille, enleverPastille, zones, ftms,
     planning, modifierAvancementTache, horsLigne, sectionDesIntervenants, assurerPartiesRemarques,
-    cr, sections: sectionsBrutes, presences, profiles, loading, erreurChargement, historique, miseEnFormeDisponible, plusieursDestinataires,
+    cr, sections: sectionsBrutes, presences, profiles, loading, erreurChargement, historique, miseEnFormeDisponible, plusieursDestinataires, vieChantierDisponible,
     syncPresences, updateCr, emettre, rouvrir, updatePresence,
     addSection, updateSection, deleteSection, reorderSection, reorderSectionsByIds,
     addSousSection, updateSousSection, deleteSousSection, reorderSousSection,
@@ -559,6 +560,9 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
     () => numeroterParties(ordonnerParties(sectionsBrutes), generalitesCr.parties.length),
     [sectionsBrutes, generalitesCr.parties.length],
   )
+  // Les remarques seules : la Vie du chantier (migration 098) ne compte ni
+  // ne se filtre comme elles, elle a sa propre partie à l'écran
+  const sectionsRemarques = useMemo(() => sansVieChantier(sections), [sections])
 
   // Avancement affiché et exporté : les chiffres gelés pour un CR émis
   const lignesAvancementCr = useMemo(() => {
@@ -692,8 +696,8 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
   const contributeur = !estAgence && cr?.statut !== 'emis'
   const lectureSeule = (lectureSeuleAffaire && !contributeur) || cr?.statut === 'emis'
   const contexte = useMemo(
-    () => ({ lectureSeule, contributeur, utilisateurId: user?.id ?? null, profils: profiles, signalerErreur, miseEnForme: miseEnFormeDisponible, plusieursDestinataires }),
-    [lectureSeule, contributeur, user?.id, profiles, signalerErreur, miseEnFormeDisponible, plusieursDestinataires],
+    () => ({ lectureSeule, contributeur, utilisateurId: user?.id ?? null, profils: profiles, signalerErreur, miseEnForme: miseEnFormeDisponible, plusieursDestinataires, vieChantier: vieChantierDisponible }),
+    [lectureSeule, contributeur, user?.id, profiles, signalerErreur, miseEnFormeDisponible, plusieursDestinataires, vieChantierDisponible],
   )
 
   // Tous les lots de l'affaire, qu'une entreprise y soit déjà attribuée ou non :
@@ -805,7 +809,7 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
 
   // Propositions de l'IA pas encore validées (migration 058) : la base refuse
   // l'émission ; on le dit avant d'ouvrir la confirmation
-  const aValider = propositionsAValider(sections)
+  const aValider = propositionsAValider(sectionsRemarques)
   const allerALaProposition = () => {
     const p = aValider[0]
     if (!p) return
@@ -860,7 +864,7 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
           cr={cr}
           affaire={affaire}
           presences={presences}
-          sections={sections}
+          sections={sectionsRemarques}
           onNavigate={setActiveView}
           onEmettre={demanderEmission}
           onVisite={() => setVisite(true)}
@@ -912,7 +916,8 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
 
       {activeView === 'remarques' && (
         <CrSectionEditor
-          sections={sections}
+          sections={sectionsRemarques}
+          toutesSections={sections}
           crId={cr.id}
           historique={historique}
           crDate={cr.date_reunion}
@@ -945,7 +950,8 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
           cr={cr}
           affaire={affaire}
           convocations={convocations}
-          sections={sections}
+          sections={sectionsRemarques}
+          toutesSections={sections}
           presences={presences}
           setPresence={setPresence}
           lots={lotsAffaire}
@@ -985,7 +991,7 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
           vocabulaire={vocabulaireAffaire({ lots: lotsAffaire ?? [], interlocuteurs: interlocuteurs ?? [], zones })}
           lectureSeule={lectureSeuleAffaire}
           onProposer={cr.statut !== 'emis'
-            ? () => proposerRemarques({ cr, affaire, lots: lotsAffaire ?? [], interlocuteurs: interlocuteurs ?? [], zones, sections, ops })
+            ? () => proposerRemarques({ cr, affaire, lots: lotsAffaire ?? [], interlocuteurs: interlocuteurs ?? [], zones, sections: sectionsRemarques, ops })
             : undefined}
         />
       )}

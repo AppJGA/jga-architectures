@@ -4,6 +4,7 @@ import { definitionPdf, selectionnerSections, remarquesDesSections, nomFichierCr
 import { imagePourPdf, extraitPlanPourPdf, plancheAvecPastilles, bandeauPourPdf } from './imagesRapport'
 import { infosStatut } from './crLogique'
 import { libelleNumeroLot } from '../../../shared/lots/numeroLot'
+import { sansVieChantier, sectionVieChantier, entreesVieChantier } from './vieChantierLogique'
 
 // pdfmake et ses polices (~1 Mo) ne sont chargés qu'au premier export
 let chargement = null
@@ -102,7 +103,9 @@ export async function genererPdfCr({ cr, affaire, sections, presences, convocati
   const reglages = reglagesEffectifs(brut)
   const pdfMake = await chargerPdfMake()
   const choisies = selectionnerSections(sections, reglages)
-  const remarques = remarquesDesSections(choisies)
+  // La Vie du chantier a ses propres photos, à sa taille (migration 098)
+  const remarques = remarquesDesSections(sansVieChantier(choisies))
+  const entreesVie = reglages.vieChantier ? entreesVieChantier(sectionVieChantier(choisies)) : []
 
   const { images, avertissements } = await imagesDocument({
     // Les suites aussi : elles ont leurs photos
@@ -115,6 +118,16 @@ export async function genererPdfCr({ cr, affaire, sections, presences, convocati
       ...reglages, photos: 'aucune', plans: ['planches', 'les_deux'].includes(reglages.plans) ? 'planches' : 'aucun',
     },
   })
+  if (entreesVie.length > 0) {
+    const vie = await imagesDocument({
+      elements: entreesVie.map((e) => ({ id: e.id, numero: null, couleur: '#1B3A5C' })),
+      photos: (photos ?? []).map((p) => ({ cle: p.remarque_id, chemin: p.chemin, legende: p.legende })),
+      pastilles: [], liensPhotos, plansCr,
+      reglages: { photos: reglages.photosVie ?? 'grandes', plans: 'aucun' },
+    })
+    images.photosVie = vie.images.photos
+    avertissements.push(...vie.avertissements)
+  }
   if (reglages.photoAffaire && affaire?.photo_url) {
     try { images.photoAffaire = await bandeauPourPdf(affaire.photo_url) } catch (err) {
       console.warn('PDF, photo de l’affaire non chargée :', err)

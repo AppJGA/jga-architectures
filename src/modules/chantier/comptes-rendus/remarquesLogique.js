@@ -38,6 +38,14 @@ export function ordonnerParties(sections = []) {
     const [vi] = liste.splice(iVI, 1)
     liste.splice(iVII, 0, vi)
   }
+  // La Vie du chantier (migration 098), créée à sa première entrée, passe
+  // avant les parties des remarques
+  const iVie = liste.findIndex((s) => s.type_section === 'vie_chantier')
+  const iPremiere = liste.findIndex((s) => APRES_GENERALITES.includes(s.type_section) && s.type_section !== 'vie_chantier')
+  if (iVie > iPremiere && iPremiere >= 0) {
+    const [vie] = liste.splice(iVie, 1)
+    liste.splice(iPremiere, 0, vie)
+  }
   return liste
 }
 
@@ -55,7 +63,10 @@ export function romain(n) {
 }
 
 // Ordre fixe des parties qui suivent les généralités
-const APRES_GENERALITES = ['equipe', 'entreprises', 'intervenants']
+const APRES_GENERALITES = ['vie_chantier', 'equipe', 'entreprises', 'intervenants']
+
+const aDesRemarques = (s) =>
+  (s.directRemarques ?? []).length > 0 || (s.sousSections ?? []).some((ss) => (ss.remarques ?? []).length > 0)
 
 /**
  * Les parties des remarques suivent les généralités : avec cinq parties de
@@ -63,11 +74,16 @@ const APRES_GENERALITES = ['equipe', 'entreprises', 'intervenants']
  * décale en VII et VIII. Sans généralités saisies, on garde la numérotation
  * habituelle (cinq parties). Le numéro est calculé à l'affichage, jamais
  * enregistré : il suit les généralités sans écriture en base.
+ *
+ * La Vie du chantier (migration 098) ne compte que si elle a une entrée : un
+ * CR qui n'en a pas garde VI / VII ; sinon elle est VI et décale les autres.
  */
 export function numeroterParties(sections = [], nbGeneralites = 0) {
   const base = nbGeneralites > 0 ? nbGeneralites : 5
+  const vieCompte = sections.some((s) => s.type_section === 'vie_chantier' && aDesRemarques(s))
+  const ordre = vieCompte ? APRES_GENERALITES : APRES_GENERALITES.slice(1)
   return sections.map((s) => {
-    const rang = APRES_GENERALITES.indexOf(s.type_section)
+    const rang = ordre.indexOf(s.type_section)
     return rang < 0 ? s : { ...s, numero_romain: romain(base + 1 + rang) }
   })
 }

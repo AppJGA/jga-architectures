@@ -11,6 +11,7 @@ import { ApercuPdf } from './ApercuPdf'
 import { IconeExportPdf, IconeEmission } from '../../../shared/icones/IconesAffaire'
 import { libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { ModaleConfirmation } from '../../../shared/components/ModaleConfirmation'
+import { entreesVieChantier } from './vieChantierLogique'
 
 // ─── Écran « Exporter le CR » ────────────────────────────────────────────────
 // Réglages du rapport, aperçu et téléchargement du PDF, archives des émissions,
@@ -296,6 +297,14 @@ export function ExportRapport({
           <Element titre="Avancement" detail={avancement.length ? 'Avancement des lots, lu dans le planning' : 'Aucune tâche au planning chantier'}
             actif={reglages.avancement === 'oui'} onChange={v => setReglages({ avancement: v ? 'oui' : 'non' })} />
           <Element titre="Généralités" detail="Parties I à V de l’affaire" actif={reglages.generalites} onChange={v => setReglages({ generalites: v })} />
+          {entreesVieChantier(sections).length > 0 && (
+            <Element titre="Vie du chantier" detail="Photos et avancement de cette visite, avant les remarques" actif={reglages.vieChantier} onChange={v => setReglages({ vieChantier: v })}>
+              <SousReglage>
+                <Choix titre="Photos" valeur={reglages.photosVie} onChange={v => setReglages({ photosVie: v })}
+                  options={[['petites', 'Petites'], ['grandes', 'Grandes']]} />
+              </SousReglage>
+            </Element>
+          )}
           <Element titre="Remarques" detail="Remarques de l’équipe et des entreprises" actif={reglages.remarques} onChange={v => setReglages({ remarques: v })}>
             <SousReglage>
               <Choix titre="Remarques closes" valeur={reglages.closes} onChange={v => setReglages({ closes: v })}

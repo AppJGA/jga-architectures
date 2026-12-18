@@ -1,5 +1,6 @@
 import { useState, useMemo, createContext, useContext } from 'react'
 import { estPartieRemarques, groupesDestinataires, numerosParties, champsDestinataire as versChamps, remarquesInvitees, groupesDuFiltre, aussiPour, fondRemarque, couleurGroupe } from './remarquesLogique'
+import { PartieVieChantier } from './VieChantier'
 import { creerRemarqueAdressee, champsModification, champsDepot } from './rangerRemarque'
 import { PanneauRemarque, PanneauSuite } from './PanneauxVisite'
 import { EtiquetteProposition, ExtraitProposition, BoutonsProposition } from './enregistrement/Proposition'
@@ -1367,7 +1368,7 @@ function NewRemarqueModal({ sections, crDate, lots, interlocuteurs, zones, ops, 
 
 // ─── Export principal ─────────────────────────────────────────────────────────
 
-export function CrSectionEditor({ sections, crId, crDate, interlocuteurs, lotEntreprises, lots: lotsAffaire = null, zones = [], ftms = [], ouvrirFtm, ops, historique }) {
+export function CrSectionEditor({ sections, toutesSections = sections, crId, crDate, interlocuteurs, lotEntreprises, lots: lotsAffaire = null, zones = [], ftms = [], ouvrirFtm, ops, historique }) {
   const [addSec, setAddSec]             = useState(false)
   const [newSec, setNewSec]             = useState({ numero_romain: '', titre: '' })
   const [filtre, setFiltre]             = useState(FILTRE_VIDE)
@@ -1561,6 +1562,9 @@ export function CrSectionEditor({ sections, crId, crDate, interlocuteurs, lotEnt
       {filtreActif(filtre) && visibles.length === 0 && (
         <p style={{ fontSize: 12, color: '#9C9591', padding: '10px 2px' }}>Aucune remarque ne correspond aux filtres.</p>
       )}
+
+      {/* Vie du chantier (migration 098) : avant les remarques, comme dans le PDF */}
+      <PartieVieChantier sections={toutesSections} cr={crPanneau} zones={zones} ops={ops} lectureSeule={lectureSeule} />
 
       {/* Sections */}
       {sections.map((sec) => (

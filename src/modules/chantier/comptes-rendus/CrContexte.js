@@ -20,6 +20,8 @@ export const CrContexte = createContext({
   miseEnForme: false,
   // Autres destinataires d'une remarque (migration 096)
   plusieursDestinataires: false,
+  // Vie du chantier (migration 098)
+  vieChantier: false,
 })
 
 export function useCr() {

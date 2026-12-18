@@ -26,6 +26,7 @@ import { styleProposition } from './enregistrement/styleProposition'
 import { useGlisserRemarque } from './useGlisserRemarque'
 import { PoigneeGlisser, BandeDepot } from './GlisserRemarque'
 import { peutGlisser } from './glisserLogique'
+import { PartieVieChantier } from './VieChantier'
 
 // ─── Mode Visite ─────────────────────────────────────────────────────────────
 //
@@ -370,7 +371,7 @@ const LIBELLE_OPERATION = {
   'pastille.poser': 'Pastille sur un plan',
 }
 
-export function ModeVisite({ cr, affaire = null, convocations = new Map(), sections, presences, setPresence, lots: lotsAffaire, interlocuteurs, zones = [], ftms = [], ouvrirFtm, planning, modifierAvancementTache, horsLigne, ops, lectureSeule, erreur, onFermerErreur, signalerErreur, onTerminer }) {
+export function ModeVisite({ cr, affaire = null, convocations = new Map(), sections, toutesSections = sections, presences, setPresence, lots: lotsAffaire, interlocuteurs, zones = [], ftms = [], ouvrirFtm, planning, modifierAvancementTache, horsLigne, ops, lectureSeule, erreur, onFermerErreur, signalerErreur, onTerminer }) {
   const [filtre, setFiltre] = useState('ouvertes')
   const [destinataire, setDestinataire] = useState('')
   const [zone, setZone] = useState('')
@@ -588,6 +589,8 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
             setFiltre('toutes'); setDestinataire(''); setZone(''); setRecherche('')
             montrer(aValider[0].id)
           }} />
+          {/* Vie du chantier (migration 098) : en tête, hors des filtres des remarques */}
+          <PartieVieChantier sections={toutesSections} cr={cr} zones={zones} ops={ops} lectureSeule={lectureSeule} grand />
           {groupes.length === 0 && (
             <p style={{ textAlign: 'center', fontSize: 15, color: '#5E5854', padding: '48px 0' }}>
               {compteurs.total === 0 ? 'Aucune remarque pour l’instant.' : 'Aucune remarque ne correspond à ce filtre.'}

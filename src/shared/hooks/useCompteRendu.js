@@ -68,6 +68,10 @@ export function useCompteRendu(crId, affaireId) {
   const [plusieursDestinataires, setPlusieursDestinataires] = useState(() => {
     try { return localStorage.getItem('jga-cr-plusieurs-destinataires') === '1' } catch { return false }
   })
+  // Vie du chantier (migration 098) : même règle, d'après sa fonction sonde
+  const [vieChantierDisponible, setVieChantierDisponible] = useState(() => {
+    try { return localStorage.getItem('jga-cr-vie-chantier') === '1' } catch { return false }
+  })
   // Seul le premier chargement affiche l'indicateur : il remplace l'éditeur,
   // qui perdait sinon à chaque ajout ses filtres, ses sections repliées et la
   // position de défilement.
@@ -133,7 +137,7 @@ export function useCompteRendu(crId, affaireId) {
     // L'affaire peut n'être pas encore chargée : interroger avec un identifiant
     // vide ne rendait que des erreurs 400 dans la console.
     const surAffaire = (requete) => (affaireId ? requete() : Promise.resolve([]))
-    const [photosCr, pastillesCr, zonesAffaire, ftmsAffaire, taches, lotsAffaire, periodes, sondeMiseEnForme, sondeDestinataires] = await Promise.all([
+    const [photosCr, pastillesCr, zonesAffaire, ftmsAffaire, taches, lotsAffaire, periodes, sondeMiseEnForme, sondeDestinataires, sondeVieChantier] = await Promise.all([
       photosDuCr(crId), pastillesDuCr(crId),
       // Zones du planning (migration 047) : absentes, le choix ne s'affiche pas
       surAffaire(() => supabase.from('planning_zones').select('id, nom, couleur, ordre').eq('affaire_id', affaireId).order('ordre').then(vide)),
@@ -144,6 +148,7 @@ export function useCompteRendu(crId, affaireId) {
       surAffaire(() => supabase.from('periodes_bloquees').select('date_debut, date_fin, est_bloquante').eq('affaire_id', affaireId).then(vide)),
       supabase.from('cr_remarques').select('gras').limit(1),
       supabase.from('cr_remarques').select('autres_destinataires').limit(1),
+      supabase.rpc('vie_chantier_disponible'),
     ])
     if (!sondeMiseEnForme.error || colonneAbsente(sondeMiseEnForme.error)) {
       const present = !sondeMiseEnForme.error
@@ -154,6 +159,13 @@ export function useCompteRendu(crId, affaireId) {
       const present = !sondeDestinataires.error
       setPlusieursDestinataires(present)
       try { localStorage.setItem('jga-cr-plusieurs-destinataires', present ? '1' : '0') } catch { /* navigation privée */ }
+    }
+    // Fonction absente (PGRST202 / 404) : la migration n'est pas passée ;
+    // une coupure garde le dernier constat
+    if (!sondeVieChantier.error || sondeVieChantier.error.code === 'PGRST202' || sondeVieChantier.status === 404) {
+      const present = !sondeVieChantier.error
+      setVieChantierDisponible(present)
+      try { localStorage.setItem('jga-cr-vie-chantier', present ? '1' : '0') } catch { /* navigation privée */ }
     }
     await obtenirLiens(photosCr.map(p => p.chemin_miniature)).catch(() => {})
 
@@ -687,7 +699,7 @@ export function useCompteRendu(crId, affaireId) {
     photos, liens, ajouterPhotos, remplacerPhoto, modifierLegendePhoto, supprimerPhoto, liensPhotos,
     pastilles, placerPastille, enleverPastille, zones, ftms,
     planning, modifierAvancementTache, horsLigne, sectionDesIntervenants, assurerPartiesRemarques,
-    cr, sections, presences, profiles, loading, erreurChargement, historique, miseEnFormeDisponible, plusieursDestinataires,
+    cr, sections, presences, profiles, loading, erreurChargement, historique, miseEnFormeDisponible, plusieursDestinataires, vieChantierDisponible,
     syncPresences, updateCr, emettre, rouvrir, updatePresence,
     addSection, updateSection, deleteSection, reorderSection, reorderSectionsByIds,
     addSousSection, updateSousSection, deleteSousSection, reorderSousSection,

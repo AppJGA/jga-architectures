@@ -14,6 +14,7 @@ import { avancementParLot, avancementGlobal, infosEcart, lignesAvancement, borne
 import { lignesAPointer } from '../planning/sousTaches'
 import { MentionConvocation, CompteurConvoquesAbsents, FOND_ABSENT, ROUGE_ABSENT } from './MentionConvocation'
 import { convocationDe, estConvoqueAbsent, convoquesAbsents } from './convocationLogique'
+import { champsEntree, entreePrete } from './vieChantierLogique'
 
 // ─── Panneaux du mode Visite ─────────────────────────────────────────────────
 // Ancrés en haut de l'écran et non en bas : sur iPad, le clavier recouvrirait
@@ -176,7 +177,9 @@ function AutresDestinataires({ choix, principal, cles, libelles, onChanger }) {
  * @param contributeur intervenant extérieur : destinataire facultatif, ses
  *   observations vont dans leur section à part
  */
-export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = [], destinataireInitial = null, contributeur = false, numeros = { equipe: 'VI', entreprises: 'VII' }, onEnregistrer, onSupprimer = null, onFermer, signalerErreur }) {
+// `vieChantier` : entrée de la Vie du chantier (migration 098), sans
+// destinataire, statut ni échéance — un texte, des photos, une zone
+export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = [], destinataireInitial = null, contributeur = false, numeros = { equipe: 'VI', entreprises: 'VII' }, vieChantier = false, onEnregistrer, onSupprimer = null, onFermer, signalerErreur }) {
   const modification = !!remarque
   // Le destinataire de la remarque précédente est reproposé : sur le chantier,
   // on enchaîne souvent plusieurs remarques pour le même lot
@@ -212,8 +215,12 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
 
   useEffect(() => () => photos.forEach(p => URL.revokeObjectURL(p.url)), []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const destinataireRequis = !contributeur
-  const pret = !!normaliserTexte(description) && (!destinataireRequis || !!destinataire)
+  const destinataireRequis = !contributeur && !vieChantier
+  // Une entrée de la Vie du chantier peut n'être que des photos ; modifiée,
+  // ses photos sont sur sa carte : le texte peut alors se vider
+  const pret = vieChantier
+    ? modification || entreePrete(description, photos.length)
+    : !!normaliserTexte(description) && (!destinataireRequis || !!destinataire)
 
   const ajouterCompression = (compression) => setPhotos(ps => [...ps, { compression, url: URL.createObjectURL(compression.miniature.blob) }])
 
@@ -226,17 +233,20 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
 
   const enregistrer = async () => {
     const texte = normaliserTexte(description)
-    if (!texte || !pret) return
+    if (!pret || (!texte && !vieChantier)) return
     setOccupe(true)
     try {
-      const payload = {
+      const payload = vieChantier ? {
+        ...champsEntree({ texte, zoneId, avecZone: zones.length > 0, forme: champsMiseEnForme(forme, formeDisponible) }),
+        ...(!modification && { date_note: cr.date_reunion, est_nouveau: false }),
+      } : {
         description: texte, statut, est_clos: PAR_CODE.get(statut).clos,
         date_echeance: echeance || null, ...champsMiseEnForme(forme, formeDisponible),
         ...(zones.length > 0 && { zone_id: zoneId || null }),
         ...champsDestinataire(destinataire),
         ...(avecAutres && champsAutresDestinataires(destinataire, autres, { lots, interlocuteurs }, precedents)),
       }
-      if (!modification) {
+      if (!modification && !vieChantier) {
         payload.date_note = cr.date_reunion
         payload.est_nouveau = true
         if (destinataire) ecrireMemoire(cleMemoire, destinataire)
@@ -249,7 +259,9 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
 
   return (
     <Panneau
-      titre={modification ? `Modifier la remarque${remarque.numero != null ? ` n°${remarque.numero}` : ''}` : 'Nouvelle remarque'}
+      titre={vieChantier
+        ? (modification ? 'Modifier l’entrée · Vie du chantier' : 'Vie du chantier')
+        : modification ? `Modifier la remarque${remarque.numero != null ? ` n°${remarque.numero}` : ''}` : 'Nouvelle remarque'}
       onFermer={onFermer} occupe={occupe}
       pied={
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
@@ -262,7 +274,7 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
           )}
           <button type="button" onClick={onFermer} disabled={occupe} style={{ ...puce(false), borderRadius: 3 }}>Annuler</button>
           <button type="button" onClick={enregistrer} disabled={occupe || !pret}
-            title={!destinataire && destinataireRequis ? 'Choisissez à qui s’adresse la remarque' : undefined}
+            title={vieChantier && !pret ? 'Écrivez quelques mots ou ajoutez une photo' : !destinataire && destinataireRequis ? 'Choisissez à qui s’adresse la remarque' : undefined}
             style={{ ...puce(true, '#2A8A4E'), borderRadius: 3, padding: '0 22px', opacity: occupe || !pret ? 0.6 : 1 }}>
             {occupe ? 'Enregistrement…' : 'Enregistrer'}
           </button>
@@ -272,12 +284,12 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
       {/* Le texte d'abord, et en évidence : c'est ce qu'on vient noter ; le reste
           se règle ensuite */}
       <div style={{ background: 'white', borderLeft: '4px solid #E8602C', padding: '12px 14px', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
-        <label htmlFor="visite-texte" style={{ display: 'block', fontSize: 14, fontWeight: 600, color: '#1F1B17', marginBottom: 8 }}>Remarque</label>
+        <label htmlFor="visite-texte" style={{ display: 'block', fontSize: 14, fontWeight: 600, color: '#1F1B17', marginBottom: 8 }}>{vieChantier ? 'Avancement du chantier' : 'Remarque'}</label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <textarea
             id="visite-texte" autoFocus={!modification} value={description} rows={4}
             onChange={e => setDescription(e.target.value)}
-            placeholder="Ce qui a été constaté, ce qu’il faut faire…"
+            placeholder={vieChantier ? 'Ce qui a été fait depuis la dernière visite…' : 'Ce qui a été constaté, ce qu’il faut faire…'}
             style={{
               ...CHAMP, padding: '12px 14px', minHeight: 128, fontSize: 18, lineHeight: 1.45, resize: 'vertical', fontFamily: 'inherit',
               border: '1.5px solid rgba(232,96,44,0.55)',
@@ -308,11 +320,11 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
         </div>
       </div>
 
-      <ChoixDestinataire choix={choix} valeur={destinataire} onChoisir={choisirPrincipal} facultatif={!destinataireRequis} numeros={numeros}
-        autres={avecAutres ? { cles: autres, libelles: new Map(precedents.map(a => [a.cle, a.libelle])), onChanger: setAutres } : null} />
+      {!vieChantier && <ChoixDestinataire choix={choix} valeur={destinataire} onChoisir={choisirPrincipal} facultatif={!destinataireRequis} numeros={numeros}
+        autres={avecAutres ? { cles: autres, libelles: new Map(precedents.map(a => [a.cle, a.libelle])), onChanger: setAutres } : null} />}
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <MenuStatut id="visite-statut" label="Statut" valeur={statut} onChange={setStatut} />
+        {!vieChantier && <MenuStatut id="visite-statut" label="Statut" valeur={statut} onChange={setStatut} />}
         {zones.length > 0 && (
           <div style={{ flex: '1 1 220px', minWidth: 0 }}>
             <label style={LABEL} htmlFor="visite-zone">Zone</label>
@@ -325,7 +337,7 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 18 }}>
+      {!vieChantier && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 18 }}>
         <div>
           <span style={LABEL}>Pour le</span>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -335,7 +347,7 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
             <input type="date" value={echeance} onChange={e => setEcheance(e.target.value)} aria-label="Date d’échéance" style={{ ...CHAMP, width: 170 }} />
           </div>
         </div>
-      </div>
+      </div>}
 
       {!modification && (
         <div>
@@ -379,9 +391,9 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
         return (
           <ModaleConfirmation
             danger
-            titre={`Supprimer la remarque${remarque.numero != null ? ` n°${remarque.numero}` : ''} ?`}
-            texte={`Elle est retirée de ce compte rendu${suites > 0 ? `, avec ${suites === 1 ? 'sa suite' : `ses ${suites} suites`}` : ''} et ses photos. Les comptes rendus précédents la gardent.`}
-            libelle={suites > 0 ? `Supprimer la remarque et ${suites === 1 ? 'sa suite' : `ses ${suites} suites`}` : 'Supprimer la remarque'}
+            titre={vieChantier ? 'Supprimer cette entrée de la Vie du chantier ?' : `Supprimer la remarque${remarque.numero != null ? ` n°${remarque.numero}` : ''} ?`}
+            texte={vieChantier ? 'Elle est retirée de ce compte rendu, avec ses photos.' : `Elle est retirée de ce compte rendu${suites > 0 ? `, avec ${suites === 1 ? 'sa suite' : `ses ${suites} suites`}` : ''} et ses photos. Les comptes rendus précédents la gardent.`}
+            libelle={vieChantier ? 'Supprimer l’entrée' : suites > 0 ? `Supprimer la remarque et ${suites === 1 ? 'sa suite' : `ses ${suites} suites`}` : 'Supprimer la remarque'}
             onConfirmer={async () => {
               try { await onSupprimer(remarque); setConfirmerSuppression(false); onFermer() } catch { setConfirmerSuppression(false) }
             }}

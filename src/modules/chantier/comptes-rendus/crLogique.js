@@ -118,7 +118,9 @@ export function compterPresents(presences) {
 // Remarques principales encore ouvertes : ce sont elles, et elles seules, que
 // la visite suivante reprend. Les suivis (sous-remarques) ne comptent pas.
 export function compterPointsEnCours(remarques) {
-  return (remarques ?? []).filter((r) => !r.parent_id && !estClos(r)).length
+  // Une entrée de la Vie du chantier (migration 098) n'a jamais de numéro ;
+  // toute remarque en a un depuis la migration 038
+  return (remarques ?? []).filter((r) => !r.parent_id && r.numero !== null && !estClos(r)).length
 }
 
 /**
@@ -150,7 +152,10 @@ export function compterPointsEnCours(remarques) {
  */
 export function preparerReprise({ sections = [], sousSections = [], remarques = [], photos = [], pastilles = [], versionsCourantes = new Map(), crId, affaireId, nouvelId }) {
   const idSection = new Map()
-  const lignesSections = sections.map((s) => {
+  // La Vie du chantier (migration 098) repart à vide à chaque visite : sa
+  // section ne passe pas, ses entrées et leurs photos non plus (plus rien où
+  // les poser)
+  const lignesSections = sections.filter((s) => s.type_section !== 'vie_chantier').map((s) => {
     const nouveau = nouvelId()
     idSection.set(s.id, nouveau)
     return {

@@ -107,7 +107,10 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   dessinée dans le même trait le 2026-11-20, vie du chantier —
   `IconeVieChantier`, grue, bâtiment et appareil photo, 2026-12-18), en
   composants qui s'emploient comme lucide (`size`, `color`). Le manifeste
-  garde ses noms lucide ; `ICON_MAP` d'`AffairePage` les traduit. Détaillées :
+  garde ses noms lucide ; `ICON_MAP` d'`AffairePage` les traduit. **Un
+  bouton ou une tuile qui mène à un module prend l'icône de la colonne**
+  (demande de l'agence) : Documents = `IconePlans`, Pièces écrites =
+  `IconeDocuments` (boutons du mode Visite compris). Détaillées :
   pas en dessous de ~16 px (22 dans la colonne, 28 sur les tuiles, à la
   demande de l'agence). Un masque
   par instance (`useId`), sinon deux icônes identiques partagent un `id`.

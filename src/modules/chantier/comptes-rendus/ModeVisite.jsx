@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useContext, useMemo } from 'react'
 import { Search, Plus, Camera, MapPin, Pencil, MoreHorizontal, WifiOff, AlertTriangle, X, LogOut, Lock, RefreshCw, CornerDownRight } from 'lucide-react'
-import { IconeFtm, IconeAvancement, IconePresence, IconeSuite, IconeDocuments, IconeVieChantier } from '../../../shared/icones/IconesAffaire'
+import { IconeFtm, IconeAvancement, IconePresence, IconeSuite, IconeDocuments, IconePlans, IconeVieChantier } from '../../../shared/icones/IconesAffaire'
 import { FILTRES_VISITE, filtreVisite, groupesVisite, compteursVisite } from './visiteLogique'
 import { STATUTS, infosStatut, estEnRetard, libelleZone, peutModifierRemarque, auteurExterieur, miseEnForme, COULEUR_SURLIGNE } from './crLogique'
 import { useCr } from './CrContexte'
@@ -526,12 +526,12 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
           )}
           {plansVisite.disponible && (
             <button type="button" onClick={() => setPanneau({ type: 'plans' })} style={bouton()} title="Consulter les plans et documents de l’affaire">
-              <IconeDocuments size={20} /> Documents
+              <IconePlans size={20} /> Documents
             </button>
           )}
           {pieces?.pieces.length > 0 && (
             <button type="button" onClick={() => setPanneau({ type: 'pieces' })} style={bouton()} title="Chercher dans les CCTP et DPGF">
-              <Search size={18} /> Pièces écrites
+              <IconeDocuments size={20} /> Pièces écrites
             </button>
           )}
           <button type="button" onClick={() => setPanneau({ type: 'presences' })} style={bouton()}>

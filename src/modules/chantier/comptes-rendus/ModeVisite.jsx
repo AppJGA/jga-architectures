@@ -174,6 +174,9 @@ function CarteRemarque({ rem, cr, lots, interlocuteurs, zones, ftms, ouvrirFtm, 
         {rem.numero != null
           ? <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 600, color: '#E8602C' }}>n°{rem.numero}</span>
           : <span title="Le numéro est attribué à l’envoi" style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: '#9C9591' }}>n° en attente</span>}
+        {/* Date de la remarque, à la demande de l'agence : une remarque reprise
+            de visite en visite peut dater de plusieurs mois, d'où l'année */}
+        {rem.date_note && <span style={{ fontSize: 12, color: '#5E5854' }}>Notée le {fmtJour(rem.date_note, { day: '2-digit', month: '2-digit', year: '2-digit' })}</span>}
         {rem.sousSection && <span style={{ fontSize: 12, color: '#9C9591' }}>{rem.sousSection.code} {rem.sousSection.titre}</span>}
         {destinataire && !masquerDestinataire && <span style={{ fontSize: 12, fontWeight: 500, color: '#2A8A4E', background: 'rgba(42,138,78,0.10)', borderRadius: 3, padding: '2px 8px' }}>{destinataire}</span>}
         {aussi.length > 0 && <span title="La même remarque figure aussi sous ces destinataires" style={{ fontSize: 12, color: '#5E5854', background: '#F1EFE8', borderRadius: 3, padding: '2px 8px' }}>Aussi pour : {aussi.join(', ')}</span>}

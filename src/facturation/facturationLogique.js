@@ -113,21 +113,26 @@ export function aNotifier(echeances, notifiees, aujourdhui, fenetre = FENETRE_RA
 
 const nomAffaire = (a) => [a.code_affaire, a.nom].filter(Boolean).join(' – ')
 
-/** Une notification par échéance, ou une seule au-delà de trois : un téléphone qui sonne dix fois agace. */
-export function notificationsAEnvoyer(echeances) {
+/**
+ * Une notification par échéance, ou une seule au-delà de trois : un téléphone
+ * qui sonne dix fois agace. L'étiquette (tag) porte le jour : une notification
+ * de même étiquette remplace la précédente, et macOS la range alors sans
+ * bannière (vu le 2026-12-18, `renotify` n'y change rien).
+ */
+export function notificationsAEnvoyer(echeances, jour = '') {
   if (echeances.length === 0) return []
   if (echeances.length > NOTIFICATIONS_SEPAREES_MAX) {
     return [{
       titre: `${echeances.length} facturations à lancer`,
       corps: echeances.map((ev) => `${ev.affaire.code_affaire ?? ''} : ${ev.libelle}`).join('\n'),
-      tag: 'facturation-groupe',
+      tag: `facturation-groupe-${jour}`,
       url: '/facturation',
     }]
   }
   return echeances.map((ev) => ({
     titre: 'Facturation à lancer',
     corps: `${nomAffaire(ev.affaire)} : ${ev.libelle}`,
-    tag: `facturation-${ev.cle}`,
+    tag: `facturation-${ev.cle}-${jour}`,
     url: `/facturation?echeance=${encodeURIComponent(ev.cle)}`,
   }))
 }

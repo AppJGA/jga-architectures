@@ -96,7 +96,7 @@ async function tacheDuMatin() {
   // Personne d'abonné : rien n'est noté, le premier abonné les recevra
   if (destinataires.length === 0) return { aujourdhui, echeances: aEnvoyer.length, envoyees: 0, abonnes: 0 }
 
-  const envoyees = await envoyer(destinataires, notificationsAEnvoyer(aEnvoyer), base)
+  const envoyees = await envoyer(destinataires, notificationsAEnvoyer(aEnvoyer, aujourdhui), base)
   if (envoyees > 0) {
     await base.ecrire('facturation_notifications', 'POST',
       aEnvoyer.map((ev) => ({ origine: ev.origine, jalon_id: ev.jalonId, date_prevue: ev.date })),
@@ -116,7 +116,7 @@ async function essai(jeton) {
   const abonnements = await base.lire(`facturation_abonnements?select=id,user_id,endpoint,p256dh,auth&user_id=eq.${utilisateur.id}`)
   if (abonnements.length === 0) return { statut: 409, corps: { erreur: 'Aucun appareil abonné : activez d’abord les notifications.' } }
   const envoyees = await envoyer(abonnements, [{
-    titre: 'Essai de notification', corps: 'Les facturations à lancer s’afficheront ainsi, le matin du jour prévu.', tag: 'facturation-essai', url: '/facturation',
+    titre: 'Essai de notification', corps: 'Les facturations à lancer s’afficheront ainsi, le matin du jour prévu.', tag: `facturation-essai-${Date.now()}`, url: '/facturation',
   }], base)
   return { statut: envoyees > 0 ? 200 : 502, corps: envoyees > 0 ? { envoyees } : { erreur: 'Le service de notification a refusé l’envoi.' } }
 }

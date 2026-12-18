@@ -112,6 +112,13 @@ test('notifications : une par échéance, une seule au-delà de trois', () => {
   assert.deepEqual(notificationsAEnvoyer([]), [])
 })
 
+test('notifications : une étiquette par jour, sinon macOS remplace la précédente sans bannière', () => {
+  const ev = (n) => ({ cle: cleEcheance('chantier', n), libelle: `Réception ${n}`, affaire: affaires[1] })
+  const quatre = [ev(1), ev(2), ev(3), ev(4)]
+  assert.notEqual(notificationsAEnvoyer(quatre, '2026-12-17')[0].tag, notificationsAEnvoyer(quatre, '2026-12-18')[0].tag)
+  assert.notEqual(notificationsAEnvoyer([ev(1)], '2026-12-17')[0].tag, notificationsAEnvoyer([ev(1)], '2026-12-18')[0].tag)
+})
+
 test('qui reçoit les notifications', () => {
   assert.equal(accesFacturationProfil({ type_compte: 'agence', est_administratif: true }), true)
   assert.equal(accesFacturationProfil({ type_compte: 'agence', est_associe: true }), true)

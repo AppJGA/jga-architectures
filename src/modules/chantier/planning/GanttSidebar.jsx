@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Pencil, GripVertical, ListTree } from 'lucide-react'
+import { hauteurTeteLot } from './GanttTimeline'
 
 // « Détailler » une zone ou un lot : ouvre la vue Détail (sous-tâches). Reste
 // actif en lecture seule : c'est une façon de regarder, pas de modifier.
@@ -8,17 +9,18 @@ function BoutonDetailler({ onClick, nom }) {
     <button
       type="button"
       data-consultation="libre"
+      data-compact
       title={`Détailler ${nom} : découper ses tâches en sous-tâches`}
       onClick={(e) => { e.stopPropagation(); onClick() }}
       style={{
-        marginLeft: 'auto', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4,
-        padding: '3px 7px', fontSize: 11, fontWeight: 500, cursor: 'pointer',
-        color: 'var(--affaire-accent, #E8602C)', background: 'white',
+        marginLeft: 'auto', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3,
+        height: 20, padding: '0 6px', fontSize: 10, fontWeight: 500, lineHeight: 1, cursor: 'pointer',
+        color: 'var(--affaire-accent, #E8602C)', background: 'rgba(255,255,255,0.7)',
         border: '0.5px solid var(--affaire-accent, #E8602C)', borderRadius: 2,
-        minHeight: 0,
+        minHeight: 0, minWidth: 0,
       }}
     >
-      <ListTree size={12} strokeWidth={1.75} />
+      <ListTree size={11} strokeWidth={1.75} />
       Détailler
     </button>
   )
@@ -177,9 +179,10 @@ export function GanttSidebar({
         <div key={lot.id}>
           <div style={{
             display: 'flex', alignItems: 'center', gap: 8,
-            padding: '0 12px', height: rowHeight,
+            padding: '0 12px 0 9px', height: hauteurTeteLot(rowHeight), boxSizing: 'border-box',
             backgroundColor: `${lot.couleur}18`,
-            borderBottom: '0.5px solid rgba(0,0,0,0.08)',
+            borderBottom: `2px solid ${lot.couleur}`,
+            borderLeft: `3px solid ${lot.couleur}`,
           }}>
             <div style={{
               width: 10, height: 10, borderRadius: 2, flexShrink: 0,
@@ -207,9 +210,10 @@ export function GanttSidebar({
         <div>
           <div style={{
             display: 'flex', alignItems: 'center', gap: 8,
-            padding: '0 12px', height: rowHeight,
+            padding: '0 12px 0 9px', height: hauteurTeteLot(rowHeight), boxSizing: 'border-box',
             backgroundColor: 'rgba(155,143,133,0.08)',
-            borderBottom: '0.5px solid rgba(0,0,0,0.08)',
+            borderBottom: '2px solid #C9C4C0',
+            borderLeft: '3px solid #C9C4C0',
           }}>
             <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#9C9591' }}>
               Sans lot

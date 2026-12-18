@@ -56,6 +56,13 @@ const EXTEND_MAX = { day: 3650, week: 520, month: 120 }
 const WEEK_WIDTH_BASE = 40
 const MONTH_WIDTH_BASE = 80
 export const HEADER_HEIGHT = 84
+
+// Tête de lot plus haute qu'une ligne de tâche (demande de l'agence,
+// 2026-12-18) : les lots se distinguent mieux, comme les zones, et le bouton
+// « Détailler » y tient. La colonne des noms lit la même valeur.
+export function hauteurTeteLot(rowHeight) {
+  return rowHeight + 14
+}
 const HEADER_ROW_YEAR = 24
 const HEADER_ROW_MONTH = 24
 // Marge verticale d'une barre, proportionnelle à la hauteur de ligne : en mode
@@ -203,18 +210,19 @@ function findDrawContext(y, { rows, lotsWithTasks, unassigned, rowHeight }) {
     return null
   }
 
+  const teteLot = hauteurTeteLot(rowHeight)
   let cumY = 0
   for (const { lot, tasks: lotTasks } of lotsWithTasks) {
-    if (y < cumY + rowHeight) return null // header du lot
-    cumY += rowHeight
+    if (y < cumY + teteLot) return null // header du lot
+    cumY += teteLot
     if (y < cumY + lotTasks.length * rowHeight) {
       return { lotId: lot.id, zoneId: null, rowTop: cumY + Math.floor((y - cumY) / rowHeight) * rowHeight }
     }
     cumY += lotTasks.length * rowHeight
   }
   if (unassigned.length > 0) {
-    if (y < cumY + rowHeight) return null // header "Sans lot"
-    cumY += rowHeight
+    if (y < cumY + teteLot) return null // header "Sans lot"
+    cumY += teteLot
     if (y < cumY + unassigned.length * rowHeight) {
       return { lotId: null, zoneId: null, rowTop: cumY + Math.floor((y - cumY) / rowHeight) * rowHeight }
     }
@@ -611,12 +619,22 @@ export function GanttTimeline({
     return map
   }, [lotsWithTasks, unassigned, segments])
 
-  const totalBodyRowsLot = useMemo(() => {
-    let n = 0
-    lotsWithTasks.forEach(({ tasks: lt }) => { n += 1 + lt.length })
-    if (unassigned.length > 0) n += 1 + unassigned.length
-    return n
-  }, [lotsWithTasks, unassigned])
+  // Haut de chaque ligne en mode lot (têtes de lot plus hautes que les tâches),
+  // plus une case finale : la hauteur totale
+  const rowOffsetsLot = useMemo(() => {
+    const teteLot = hauteurTeteLot(rowHeight)
+    const offsets = []
+    let y = 0
+    const groupe = (nb) => {
+      offsets.push(y); y += teteLot
+      for (let i = 0; i < nb; i++) { offsets.push(y); y += rowHeight }
+    }
+    lotsWithTasks.forEach(({ tasks: lt }) => groupe(lt.length))
+    if (unassigned.length > 0) groupe(unassigned.length)
+    offsets.push(y)
+    return offsets
+  }, [lotsWithTasks, unassigned, rowHeight])
+  const totalBodyRowsLot = rowOffsetsLot.length - 1
 
   // ── Mode "par zone" : lignes précalculées par le parent (prop `rows`) ─────────
   // Hauteur variable par ligne (header de zone = HEADER_HEIGHT, ligne tâche = rowHeight).
@@ -646,8 +664,8 @@ export function GanttTimeline({
 
   // Position Y (haut de ligne) d'un index de ligne, quel que soit le mode
   const rowY = useCallback(
-    (idx) => (rows ? rowOffsetsZone[idx] : idx * rowHeight),
-    [rows, rowOffsetsZone, rowHeight]
+    (idx) => (rows ? rowOffsetsZone[idx] : rowOffsetsLot[idx]),
+    [rows, rowOffsetsZone, rowOffsetsLot]
   )
 
   // Mode Résumé : une ligne par lot (ou zone), lignes de tâches masquées
@@ -657,7 +675,7 @@ export function GanttTimeline({
     ? (rows.length > 0
         ? rowOffsetsZone[rows.length - 1] + (rows[rows.length - 1].type === 'header-zone' ? HEADER_HEIGHT : rowHeight)
         : 0)
-    : totalBodyRowsLot * rowHeight
+    : rowOffsetsLot[totalBodyRowsLot]
 
   // ── Drag barre ────────────────────────────────────────────────────────────────
   const barDragRef = useRef(null)
@@ -1335,7 +1353,9 @@ export function GanttTimeline({
     const lignes = []
     for (let idx = 0; idx < nombre; idx++) {
       const haut = rowY(idx)
-      const hauteur = rows?.[idx]?.type === 'header-zone' ? HEADER_HEIGHT : rowHeight
+      const hauteur = rows
+        ? (rows[idx].type === 'header-zone' ? HEADER_HEIGHT : rowHeight)
+        : rowOffsetsLot[idx + 1] - haut
       // Barre : sous le liseré haut de 2 px de la ligne (TaskBarRow), à
       // BAR_PAD du haut et du bas
       lignes.push({
@@ -1345,7 +1365,7 @@ export function GanttTimeline({
     }
     return sommetsLigneAvancement(todayOffset, 0, totalBodyHeight, lignes)
   }, [ligneAvancement, resume, todayOffset, tasks, rowIndexMap, tacheAffichee, periodes, geo, rows,
-    totalBodyRowsLot, rowY, rowHeight, BAR_PAD, totalBodyHeight])
+    totalBodyRowsLot, rowOffsetsLot, rowY, rowHeight, BAR_PAD, totalBodyHeight])
 
   // Un jalon de fin de barre se dessine au bord droit de son jour, là où la
   // barre s'arrête ; les autres au bord gauche, comme jusqu'ici
@@ -1810,8 +1830,9 @@ export function GanttTimeline({
             {lotsWithTasks.map(({ lot, tasks: lotTasks }) => (
               <div key={lot.id}>
                 <div style={{
-                  borderBottom: '0.5px solid rgba(0,0,0,0.06)',
-                  height: rowHeight,
+                  boxSizing: 'border-box',
+                  borderBottom: `2px solid ${lot.couleur}`,
+                  height: hauteurTeteLot(rowHeight),
                   backgroundColor: `${lot.couleur}10`,
                 }} />
                 {lotTasks.map((task) => (
@@ -1849,8 +1870,9 @@ export function GanttTimeline({
             {unassigned.length > 0 && (
               <div>
                 <div style={{
-                  borderBottom: '0.5px solid rgba(0,0,0,0.06)',
-                  height: rowHeight,
+                  boxSizing: 'border-box',
+                  borderBottom: '2px solid #C9C4C0',
+                  height: hauteurTeteLot(rowHeight),
                   backgroundColor: 'rgba(155,143,133,0.06)',
                 }} />
                 {unassigned.map((task) => (

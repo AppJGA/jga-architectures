@@ -1691,7 +1691,13 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   toutes les rangées via le contexte `ColonnesTravaux`, et repris tel quel
   par le PDF (`regroupees` de `htmlSuiviFinancier`) ; la fenêtre d'export
   le règle aussi (même réglage, l'écran suit). Colonnes par
-  `colonnesTravaux`, cases par `valeurCase`. **Un même devis porte les deux** : la fenêtre d'une ligne
+  `colonnesTravaux`, cases par `valeurCase`. **Toutes les rangées du tableau
+  partagent une grille** (`useGrille` : `minmax(0, …fr)`, même écart,
+  même marge de 20 px, place de la barre de défilement réservée sur
+  l'en-tête, la liste et le total par `scrollbar-gutter: stable`) : en
+  proportions souples, les colonnes se décalaient d'une rangée à l'autre.
+  Une nouvelle rangée passe par `useGrille`, une cellule réunie par
+  `gridColumn: 'span 2'`. **Un même devis porte les deux** : la fenêtre d'une ligne
   a deux montants positifs. `montant_ht` reste le **net** (totaux, %,
   marge de préfecture, situations, FTM, Excel inchangés) et
   `lignes_financieres.moins_value_ht` (positif) la part retirée, écrite

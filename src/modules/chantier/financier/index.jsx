@@ -1,4 +1,4 @@
-import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2, Landmark, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
@@ -73,6 +73,28 @@ function ecrireRegroupementLocal(affaireId, regroupees) {
 // tableau sans passer de rangée en rangée
 const ColonnesTravaux = createContext(colonnesTravaux({}))
 
+// Une seule grille pour toutes les rangées (titres, marché, lignes,
+// sous-totaux, total) : des colonnes en proportions souples se décalaient
+// d'une rangée à l'autre selon leur contenu (retrait du sous-total, ligne qui
+// réunit deux colonnes). `minmax(0, …)` : un contenu long ne pousse jamais
+// sa colonne.
+const ECART_COLONNES = 4
+function useGrille() {
+  const colonnes = useContext(ColonnesTravaux)
+  const largeurs = [C.des, C.ent, ...colonnes.map(c => (c.sens === 'net' ? C.net : C.pm)), C.ht, C.pct, C.ttc, C.act]
+  return {
+    display: 'grid', alignItems: 'center', columnGap: ECART_COLONNES,
+    gridTemplateColumns: largeurs.map(f => `minmax(0, ${f}fr)`).join(' '),
+  }
+}
+
+// Marge de chaque côté du contenu, la même pour toutes les rangées : 6 px de
+// la liste + 14 px de la carte d'un lot. La place de la barre de défilement
+// est réservée sur l'en-tête et le total comme sur la liste (`stable`), pour
+// que les trois aient la même largeur utile.
+const MARGE_TABLEAU = 20
+const GOUTTIERE = { overflow: 'hidden', scrollbarGutter: 'stable' }
+
 const ENTETES_CAT = { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -143,7 +165,7 @@ function CasesPlusMoins({ pm, taille = 12, gras = false, attenue = false, barre 
     const v = valeurCase(pm, cat, sens)
     return (
       <div key={`${cat}-${sens}`} style={{
-        flex: sens === 'net' ? C.net : C.pm, minWidth: 0, textAlign: 'right', fontSize: taille, fontWeight: gras ? 500 : 400, whiteSpace: 'nowrap',
+        minWidth: 0, textAlign: 'right', fontSize: taille, fontWeight: gras ? 500 : 400, whiteSpace: 'nowrap',
         // Un filet sépare les catégories
         borderLeft: sens !== 'moins' ? '0.5px solid rgba(0,0,0,0.06)' : 'none',
       }}>
@@ -180,9 +202,10 @@ const LABEL = {
 // ─── Row / Cell layout ────────────────────────────────────────────────────────
 
 function Row({ children, bg, border, style }) {
+  const grille = useGrille()
   return (
     <div style={{
-      display: 'flex', alignItems: 'center', gap: 4,
+      ...grille,
       padding: '7px 14px', backgroundColor: bg,
       borderTop: border ? '0.5px solid rgba(0,0,0,0.06)' : 'none',
       ...style,
@@ -192,10 +215,10 @@ function Row({ children, bg, border, style }) {
   )
 }
 
-function Cel({ flex, right, bold, color, muted, children, indent, clip }) {
+function Cel({ right, bold, color, muted, children, indent, clip }) {
   return (
     <div style={{
-      flex,
+      minWidth: 0,
       textAlign: right ? 'right' : 'left',
       fontWeight: bold ? 500 : 400,
       fontSize: 12,
@@ -585,66 +608,63 @@ const BOUTON_REGROUPER = {
 
 function TableHeader({ tva, regroupees, onBasculer }) {
   const colonnes = useContext(ColonnesTravaux)
+  const grille = useGrille()
   return (
-    <div style={{ padding: '8px 20px 7px', backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
-      {/* Chaque catégorie coiffe ses colonnes : séparée, le titre est posé
-          dans la première et déborde sur la seconde (même largeur, plus
-          l'écart), pour rester aligné sur les cases. Le bouton à côté du
-          titre regroupe ou sépare ses colonnes + et −. */}
-      <div style={{ display: 'flex', gap: 4, height: 24 }}>
-        <div style={{ flex: C.des }} />
-        <div style={{ flex: C.ent }} />
+    <div style={{ ...GOUTTIERE, padding: `8px ${MARGE_TABLEAU}px 7px`, backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
+      {/* Chaque catégorie coiffe ses colonnes (deux, ou une si elle est
+          regroupée) ; le bouton à côté du titre regroupe ou sépare ses
+          colonnes + et −. */}
+      <div style={{ ...grille, height: 24, alignItems: 'stretch' }}>
+        <div />
+        <div />
         {CATEGORIES_FINANCIER.map(cat => {
           const regroupee = !!regroupees?.[cat]
           const Icone = regroupee ? ChevronsLeftRight : ChevronsRightLeft
           return (
-            <Fragment key={cat}>
-              <div style={{ flex: regroupee ? C.net : C.pm, minWidth: 0, position: 'relative' }}>
-                <div style={{
-                  position: 'absolute', left: 0, top: 0, bottom: 0, width: regroupee ? '100%' : 'calc(200% + 4px)', boxSizing: 'border-box',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                  ...TH, color: CAT[cat].color, whiteSpace: 'nowrap',
-                  paddingBottom: 4, borderBottom: `1px solid ${CAT[cat].color}`,
-                }}>
-                  <span>{ENTETES_CAT[cat]}</span>
-                  {onBasculer && (
-                    <button type="button" className="no-print" onClick={() => onBasculer(cat)} data-consultation="libre"
-                      title={regroupee ? 'Séparer les plus-values et les moins-values' : 'Regrouper plus-values et moins-values en une colonne'}
-                      aria-label={regroupee ? `${ENTETES_CAT[cat]} : séparer plus et moins` : `${ENTETES_CAT[cat]} : regrouper en une colonne`}
-                      style={{ ...BOUTON_REGROUPER, color: CAT[cat].color }}>
-                      <Icone size={12} strokeWidth={2} />
-                    </button>
-                  )}
-                </div>
-              </div>
-              {!regroupee && <div style={{ flex: C.pm, minWidth: 0 }} />}
-            </Fragment>
+            <div key={cat} style={{
+              gridColumn: `span ${regroupee ? 1 : 2}`, minWidth: 0,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+              ...TH, color: CAT[cat].color, whiteSpace: 'nowrap',
+              paddingBottom: 4, borderBottom: `1px solid ${CAT[cat].color}`,
+            }}>
+              <span>{ENTETES_CAT[cat]}</span>
+              {onBasculer && (
+                <button type="button" className="no-print" onClick={() => onBasculer(cat)} data-consultation="libre"
+                  title={regroupee ? 'Séparer les plus-values et les moins-values' : 'Regrouper plus-values et moins-values en une colonne'}
+                  aria-label={regroupee ? `${ENTETES_CAT[cat]} : séparer plus et moins` : `${ENTETES_CAT[cat]} : regrouper en une colonne`}
+                  style={{ ...BOUTON_REGROUPER, color: CAT[cat].color }}>
+                  <Icone size={12} strokeWidth={2} />
+                </button>
+              )}
+            </div>
           )
         })}
-        <div style={{ flex: C.ht }} />
-        <div style={{ flex: C.pct }} />
-        <div style={{ flex: C.ttc }} />
-        <div style={{ flex: C.act }} />
+        <div />
+        <div />
+        <div />
+        <div />
       </div>
-      <div style={{ display: 'flex', gap: 4, marginTop: 7 }}>
-        <div style={{ flex: C.des, ...TH }}>Lot / Désignation</div>
-        <div style={{ flex: C.ent, ...TH }}>Entreprise</div>
+      <div style={{ ...grille, marginTop: 7 }}>
+        <div style={TH}>Lot / Désignation</div>
+        <div style={TH}>Entreprise</div>
         {colonnes.map(({ cat, sens }) => (
           <div key={`${cat}-${sens}`}
             title={`${CAT[cat].label} : ${sens === 'plus' ? 'plus-values' : sens === 'moins' ? 'moins-values' : 'plus-values et moins-values additionnées'}`}
-            style={{ flex: sens === 'net' ? C.net : C.pm, minWidth: 0, textAlign: 'right', ...TH }}>
+            // « Net » centré sous son titre (demande de l'agence) ; + et −
+            // restent au bord droit, au-dessus des montants
+            style={{ minWidth: 0, textAlign: sens === 'net' ? 'center' : 'right', ...TH }}>
             {sens === 'plus' ? '+ Plus' : sens === 'moins' ? '− Moins' : 'Net'}
           </div>
         ))}
-        <div style={{ flex: C.ht,  textAlign: 'right', ...TH }}>Total HT</div>
-        <div style={{ flex: C.pct, textAlign: 'right', ...TH }}>%</div>
+        <div style={{ textAlign: 'right', ...TH }}>Total HT</div>
+        <div style={{ textAlign: 'right', ...TH }}>%</div>
         <div
           title={`TVA ${formatTvaPct(tva)} par défaut (paramètres de l'affaire) ; un lot peut avoir son propre taux, réglé dans Entreprises & Lots`}
-          style={{ flex: C.ttc, textAlign: 'right', ...TH, cursor: 'help' }}
+          style={{ textAlign: 'right', ...TH, cursor: 'help' }}
         >
           Total TTC
         </div>
-        <div style={{ flex: C.act }} />
+        <div />
       </div>
     </div>
   )
@@ -914,6 +934,7 @@ function CaseComptee({ ligne, onBasculer }) {
 
 function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut, onBasculerComptee, onVoirDevis, onJoindreDevis }) {
   const [hovered, setHovered] = useState(false)
+  const grille = useGrille()
   if (filter !== 'all' && ligne.statut !== filter) return null
 
   const isRefuse = ligne.statut === 'refuse'
@@ -923,12 +944,11 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
   // FTM, consultable même en lecture seule)
   const ouvrir = ligne.ftm_id ? () => onOpenFtm(ligne.ftm_id) : onEdit ? () => onEdit(ligne) : null
 
-
   return (
     <div
       data-ligne-id={ligne.id}
       style={{
-        display: 'flex', alignItems: 'center', gap: 4,
+        ...grille,
         padding: '6px 14px',
         backgroundColor: hovered ? '#FAFAFA' : '#FAFAF9',
         opacity: isRefuse ? 0.65 : nonComptee ? 0.5 : 1,
@@ -938,7 +958,7 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
     >
       {/* La désignation s'affiche en entier, sur plusieurs lignes s'il le faut,
           et prend aussi la colonne Entreprise, vide pour une ligne */}
-      <div style={{ flex: C.des + C.ent, paddingLeft: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 3, minWidth: 0 }}>
+      <div style={{ gridColumn: 'span 2', paddingLeft: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 3, minWidth: 0 }}>
         <CaseComptee ligne={ligne} onBasculer={onBasculerComptee} />
         {ligne.ftm_id && (
           <button
@@ -1004,10 +1024,10 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
       </div>
       {/* Un même devis peut remplir la plus-value et la moins-value de sa catégorie */}
       <CasesPlusMoins pm={{ [cat]: partsLigne(ligne) }} gras attenue={nonComptee} barre={isRefuse} />
-      <div style={{ flex: C.ht }} />
-      <div style={{ flex: C.pct }} />
-      <div style={{ flex: C.ttc }} />
-      <div style={{ flex: C.act, display: 'flex', justifyContent: 'flex-end', gap: 4, opacity: hovered ? 1 : 0, transition: 'opacity 0.1s', visibility: onDelete ? 'visible' : 'hidden' }}>
+      <div />
+      <div />
+      <div />
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4, opacity: hovered ? 1 : 0, transition: 'opacity 0.1s', visibility: onDelete ? 'visible' : 'hidden' }}>
         {/* La ligne d'une FTM se modifie et se supprime par sa fiche : la
             toucher directement la désaccorderait de la fiche */}
         <button onClick={() => (ligne.ftm_id ? onOpenFtm(ligne.ftm_id) : onEdit(ligne))}
@@ -1070,16 +1090,16 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
     <div data-lot-id={lot.id} style={{ marginBottom: 8, backgroundColor: 'white', borderRadius: 2, overflow: 'hidden', scrollMarginTop: 12 }}>
       {/* Ligne marché de base */}
       <Row bg="#FAFDF7">
-        <Cel flex={C.des} bold clip>{libelleNumeroLot(lot)}</Cel>
-        <Cel flex={C.ent} muted clip>{lot.entreprise?.raison_sociale ?? '—'}</Cel>
+        <Cel bold clip>{libelleNumeroLot(lot)}</Cel>
+        <Cel muted clip>{lot.entreprise?.raison_sociale ?? '—'}</Cel>
         <CasesPlusMoins />
-        <Cel flex={C.ht}  right bold>{euro(lot.marche_base_ht)}</Cel>
-        <Cel flex={C.pct} right muted>base</Cel>
-        <Cel flex={C.ttc} right muted>
+        <Cel right bold>{euro(lot.marche_base_ht)}</Cel>
+        <Cel right muted>base</Cel>
+        <Cel right muted>
           {euro(lot.marche_base_ttc)}
           {lot.taux_tva_propre != null && <span style={{ display: 'block', fontSize: 10 }}>TVA {libelleTva(lot.taux_tva)}</span>}
         </Cel>
-        <div style={{ flex: C.act, display: 'flex', justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           {onAdd && <BoutonAjouter onClick={() => onAdd(lot.id)} />}
         </div>
       </Row>
@@ -1110,15 +1130,15 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
       {/* Sous-total */}
       {hasVisibleLines && (
         <Row bg="rgba(42,138,78,0.12)" border>
-          <Cel flex={C.des} indent color="#2A8A4E" bold>Sous-total Lot {numeroLot(lot)}</Cel>
-          <Cel flex={C.ent} />
+          <Cel indent color="#2A8A4E" bold>Sous-total Lot {numeroLot(lot)}</Cel>
+          <Cel />
           <CasesPlusMoins pm={lot.plus_moins} gras />
-          <Cel flex={C.ht} right bold color="#2A8A4E">{euro(lot.total_lot_ht)}</Cel>
-          <Cel flex={C.pct} right bold>
+          <Cel right bold color="#2A8A4E">{euro(lot.total_lot_ht)}</Cel>
+          <Cel right bold>
             <PourcentMarge valeur={lot.delta_pct} marge={marge} />
           </Cel>
-          <Cel flex={C.ttc} right muted>{euro(lot.total_lot_ttc)}</Cel>
-          <div style={{ flex: C.act }} />
+          <Cel right muted>{euro(lot.total_lot_ttc)}</Cel>
+          <div />
         </Row>
       )}
       {lotDepasseMarge(lot, marge) && <MentionPrefecture lot={lot} marge={marge} />}
@@ -1130,25 +1150,26 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
 
 function TotalsRow({ totaux, marge }) {
   const { marches_base_ht, total_general_ht, total_general_ttc, delta_pct } = totaux
+  const grille = useGrille()
   return (
     <div style={{
-      display: 'flex', gap: 4, padding: '10px 14px',
+      ...grille, ...GOUTTIERE, padding: `10px ${MARGE_TABLEAU}px`,
       backgroundColor: 'white', borderTop: '1.5px solid rgba(0,0,0,0.1)',
       flexShrink: 0,
     }}>
-      <div style={{ flex: C.des, fontSize: 12, fontWeight: 500, color: '#1F1B17' }}>TOTAL GÉNÉRAL</div>
-      <div style={{ flex: C.ent }} />
+      <div style={{ fontSize: 12, fontWeight: 500, color: '#1F1B17' }}>TOTAL GÉNÉRAL</div>
+      <div />
       <CasesPlusMoins pm={totaux.plus_moins} gras taille={13} />
-      <div style={{ flex: C.ht, textAlign: 'right', fontSize: 14, fontWeight: 500, color: colorDelta(delta_pct, marge) }}>
+      <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 500, color: colorDelta(delta_pct, marge) }}>
         {euro(total_general_ht) ?? '—'}
       </div>
-      <div style={{ flex: C.pct, textAlign: 'right', fontSize: 13, fontWeight: 500 }}>
+      <div style={{ textAlign: 'right', fontSize: 13, fontWeight: 500 }}>
         {marches_base_ht > 0 ? <PourcentMarge valeur={delta_pct} marge={marge} taille={13} /> : '—'}
       </div>
-      <div style={{ flex: C.ttc, textAlign: 'right', fontSize: 12, color: '#5E5854' }}>
+      <div style={{ textAlign: 'right', fontSize: 12, color: '#5E5854' }}>
         {euro(total_general_ttc)}
       </div>
-      <div style={{ flex: C.act }} />
+      <div />
     </div>
   )
 }
@@ -1607,7 +1628,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
               </button>
             </p>
           )}
-          <div ref={liste} style={{ flex: 1, overflowY: 'auto', padding: '12px 6px' }}>
+          <div ref={liste} style={{ flex: 1, overflowY: 'auto', scrollbarGutter: 'stable', padding: '12px 6px' }}>
             {lots.length === 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: 200, color: '#9C9591' }}>
                 <IconeFinancierChantier size={36} style={{ marginBottom: 10, opacity: 0.3 }} />

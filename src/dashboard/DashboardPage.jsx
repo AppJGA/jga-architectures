@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, Search, Trash2, Lock } from 'lucide-react'
 import { useAffaires } from '../shared/hooks/useAffaires'
 import { useAuth } from '../core/auth/useAuth'
@@ -18,7 +19,16 @@ export function DashboardPage() {
   // affaires des autres ne lui sont pas fermées
   const { estAdmin } = useAuth()
   const [search, setSearch] = useState('')
-  const [modalOpen, setModalOpen] = useState(false)
+  // `?notion=<page>` : « Créer dans le portail » de la liste des affaires de
+  // la gestion d'agence — la fenêtre s'ouvre sur cette fiche Notion
+  const [params, setParams] = useSearchParams()
+  const notionInitial = params.get('notion')
+  const [modalOuverte, setModalOpen] = useState(false)
+  const modalOpen = modalOuverte || !!notionInitial
+  const fermerModal = () => {
+    setModalOpen(false)
+    if (notionInitial) setParams((p) => { p.delete('notion'); return p }, { replace: true })
+  }
   const [deletingAffaire, setDeletingAffaire] = useState(null)
 
   const filtered = affaires.filter(a =>
@@ -33,13 +43,13 @@ export function DashboardPage() {
   // ce qui rejouerait leur entrée à chaque frappe.
   const rangs = new Map(affaires.map((a, i) => [a.id, i]))
 
-  const handleSave = async (data) => {
+  const handleSave = async (data, options) => {
     try {
-      await createAffaire(data)
+      await createAffaire(data, options)
     } catch (err) {
       console.error('Erreur création affaire:', err.message)
     }
-    setModalOpen(false)
+    fermerModal()
   }
 
   const handleDeleteAffaire = async (id) => {
@@ -210,7 +220,9 @@ export function DashboardPage() {
         <AffaireFormModal
           affaire={null}
           onSave={handleSave}
-          onClose={() => setModalOpen(false)}
+          onClose={fermerModal}
+          affairesExistantes={[...affaires, ...affairesNonAutorisees]}
+          notionInitial={notionInitial}
         />
       )}
 

@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2138 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2154 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -196,7 +196,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 96 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 97 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -1517,6 +1517,32 @@ associés, sur toutes les pages sauf Gestion d'agence elle-même.
   sur des pages à part (date, affaire, rendu, planning, équipe), filtres de
   l'écran rappelés ; tout texte passe par `echapperHtml`.
 - Échéances partagées avec Notion : voir la section du même nom.
+- **Liste des affaires** (outil `affaires`, `ListeAffaires.jsx`, demande de
+  l'agence, 2026-12-18, migration 097) : toutes les fiches de la base Notion
+  « Atelier ETUDE & CHANTIER » (`NOTION_ATELIER_SOURCE`), même sans affaire
+  dans le portail, rapprochées de celles du portail par `rapprocherAffaires`
+  (`shared/notion/affairesNotionLogique.js`, testé dans
+  `tests/affaires-notion.test.js`) : `affaires.notion_page_id` d'abord, à
+  défaut les **4 chiffres** du numéro (règle des échéances). États `portail`
+  (ouvrir l'affaire), `notion` (« Créer dans le portail » →
+  `/dashboard?notion=<page>`, fenêtre « Nouvelle affaire » remplie) et
+  `portail-seul` (« Créer la fiche Notion »). Phase, statut, associé
+  (violet) et collaborateurs de Notion (base « Equipe JGA »). Lecture par
+  le passeur (`action: 'affaires'`), gardée 2 min en mémoire
+  (`lireAffairesNotion`, `useAffairesNotion`). **Création d'une affaire
+  (portail)** : bloc « Fiche Notion de l'affaire » en tête de
+  `AffaireFormModal` (`RattachementNotion.jsx`, création par l'agence
+  seulement) — choisir une fiche pas encore dans le portail remplit code
+  (`codeDepuisReference` : « 2230 - MAGenta » → 2230-MAG), nom, maître
+  d'ouvrage et phase (`phaseDepuisNotion`, la plus avancée) ; un code tapé
+  du même numéro qu'une fiche s'y rattache d'office ; **un numéro déjà pris
+  dans le portail bloque la création** (`correspondanceCreation`,
+  `doublon`). Sans fiche, et Notion lu **en entier**, `createAffaire(…, {
+  creerFiche })` crée la fiche (« 2634 - ABC » + maître d'ouvrage,
+  `action: 'creerAffaire'`, qui rend la fiche du même numéro si elle est
+  apparue entre-temps) puis note `notion_page_id` ; un échec n'empêche pas
+  l'affaire. Notion n'est jamais modifié autrement. Sans la 097, le
+  rattachement passe par le numéro seul (repli `sansNotionPage`).
 
 ## Gestion de l'application (`src/admin/`)
 

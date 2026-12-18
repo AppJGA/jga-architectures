@@ -130,3 +130,8 @@ export async function designerAdministratif(compte, valeur) {
   const { error } = await supabase.rpc('designer_administratif', { compte, valeur })
   if (error) throw error
 }
+
+/** Affaires du portail rapprochées de Notion : `*` pour `notion_page_id` (097) quand la base l'a. */
+export async function chargerAffairesPortail() {
+  return verifier(await supabase.from('affaires').select('*').order('code_affaire'))
+}

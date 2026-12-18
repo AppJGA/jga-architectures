@@ -22,7 +22,7 @@ const aujourdhui = () => {
 
 export const lienCarte = (pageId) => `https://www.notion.so/${String(pageId).replace(/-/g, '')}`
 
-async function appelerNotion(corps) {
+export async function appelerNotion(corps) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw Object.assign(new Error('Pas de réseau'), { code: 'hors-ligne' })
   const { data } = await supabase.auth.getSession()
   const reponse = await fetch('/api/notion', {

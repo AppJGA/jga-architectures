@@ -7,6 +7,7 @@ import { erreurPortable, sansPortable } from '../telephones'
 import { erreurCadastre, sansReferences } from '../../affaire/cadastreLogique'
 import { ecrireAvecReplis } from '../repliColonnes'
 import { echecDeReseau } from '../../core/auth/sessionHorsLigne'
+import { creerFicheNotion, lierFicheNotion, erreurNotionPage, sansNotionPage } from '../notion/affairesNotion'
 
 // La table `affaires` porte des montants : un compte extérieur la lit par une
 // vue allégée (migration 051), qui ne montre ni enveloppe ni honoraires.
@@ -27,7 +28,7 @@ const AFFAIRE_FIELDS = [
   'date_esq', 'date_avp', 'date_pro', 'date_dce',
   'date_depot_pc', 'date_obtention_pc', 'date_demarrage_travaux', 'date_livraison',
   'programme_imperatifs', 'programme_interdits', 'programme_prestations', 'notes',
-  'photo_url',
+  'photo_url', 'notion_page_id',
 ]
 
 function buildPayload(formData) {
@@ -39,11 +40,12 @@ function buildPayload(formData) {
 }
 
 // Colonnes que la base peut ne pas avoir encore : HT (064), portable du
-// maître d'ouvrage et références cadastrales (076)
+// maître d'ouvrage et références cadastrales (076), fiche Notion (097)
 const REPLIS_AFFAIRE = [
   [erreurColonnesHT, sansColonnesHT],
   [erreurPortable, sansPortable],
   [erreurCadastre, sansReferences],
+  [erreurNotionPage, sansNotionPage],
 ]
 
 export function useAffaires() {
@@ -129,7 +131,9 @@ export function useAffaires() {
     refetch().finally(() => setLoading(false))
   }, [refetch])
 
-  const createAffaire = async (formData) => {
+  // `creerFiche` : Notion lu en entier et sans fiche de ce numéro (décidé par
+  // `correspondanceCreation`) — la fiche est créée, sans bloquer l'affaire
+  const createAffaire = async (formData, { creerFiche = false } = {}) => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) throw new Error('Non authentifié')
 
@@ -145,6 +149,17 @@ export function useAffaires() {
       )
     if (collabError) {
       console.error('Assignation proprio échouée:', collabError.message)
+    }
+
+    if (creerFiche) {
+      try {
+        const fiche = await creerFicheNotion(newAffaire)
+        await lierFicheNotion(newAffaire.id, fiche.id)
+      } catch (e) {
+        // La liste des affaires de la gestion d'agence la montrera
+        // « absente de Notion », avec de quoi créer la fiche
+        console.warn('Fiche Notion non créée :', e?.message ?? e)
+      }
     }
 
     await refetch()

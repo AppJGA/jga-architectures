@@ -8,6 +8,9 @@ import { useAuth } from '../core/auth/useAuth'
 import { compressImage, COVER_OPTIONS, TAILLE_MAX_OCTETS } from '../shared/utils/compressImage'
 import { htDe, ttcDe, tvaAffaire, formatEuros } from '../shared/montants'
 import { lignesCadastre, ligneVide, colonnesCadastre, superficieTotale } from '../affaire/cadastreLogique'
+import { useAffairesNotion, lireAffairesNotion } from '../shared/notion/affairesNotion'
+import { correspondanceCreation, fichesDisponibles, valeursDepuisNotion, memePage } from '../shared/notion/affairesNotionLogique'
+import { RattachementNotion } from './RattachementNotion'
 
 // ─── Valeurs par défaut ────────────────────────────────────────────────────
 const DEFAULTS = {
@@ -308,9 +311,15 @@ async function uploadPhoto(file, affaireId, oldPhotoUrl) {
   return data.publicUrl
 }
 
-export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSection, open = true, mode: modeProp = undefined }) {
+// `affairesExistantes` : toutes les affaires du portail (doublons) ;
+// `notionInitial` : fiche Notion à reprendre d'office (lien de la gestion d'agence)
+export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSection, open = true, mode: modeProp = undefined, affairesExistantes = [], notionInitial = null }) {
   const mode = modeProp ?? (affaire ? 'edit' : 'create')
-  const { user } = useAuth()
+  const { user, estAgence } = useAuth()
+  // La fiche Notion ne se choisit qu'à la création, par l'agence
+  const avecNotion = mode === 'create' && estAgence
+  const notion = useAffairesNotion({ actif: avecNotion })
+  const [choisieId, setChoisieId] = useState(null)
   const [form, setForm] = useState(() => initialForm(affaire))
   const [tvaPreset, setTvaPreset] = useState(() => detectTvaPreset(affaire?.taux_tva))
   const [saving, setSaving] = useState(false)
@@ -382,6 +391,41 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
     return () => window.removeEventListener('keydown', handler)
   }, [onClose])
 
+  const fichesLues = notion.etat === 'ok' ? notion.fiches : null
+  const choisie = fichesLues?.find((f) => f.id === choisieId) ?? null
+  const correspondance = correspondanceCreation({ code: form.code_affaire, choisie, fiches: fichesLues, affaires: affairesExistantes })
+  // Une lecture incomplète de Notion ne décide d'aucune création de fiche
+  const creerFiche = avecNotion && correspondance.creerFiche && notion.complete && !correspondance.doublon
+  const disponibles = (fichesLues ? fichesDisponibles(fichesLues, affairesExistantes) : [])
+    .map((f) => ({ id: f.id, code_affaire: f.reference, nom: f.moa ?? '', moa_nom: '' }))
+
+  const reprendreFiche = (fiche) => {
+    // La page reste à part (choisieId) : un code retapé ne la perd pas
+    const valeurs = valeursDepuisNotion(fiche)
+    delete valeurs.notion_page_id
+    setChoisieId(fiche.id)
+    setForm((f) => ({ ...f, ...valeurs }))
+    setCodeError('')
+  }
+  const choisirFiche = (id) => {
+    const fiche = fichesLues?.find((f) => f.id === id)
+    if (fiche) reprendreFiche(fiche)
+  }
+
+  // Ouverte depuis la liste des affaires de la gestion d'agence : la fiche est
+  // reprise (même lecture, gardée en mémoire, que celle du bloc Notion)
+  useEffect(() => {
+    if (!notionInitial || !avecNotion) return
+    let actif = true
+    lireAffairesNotion()
+      .then(({ fiches }) => {
+        const fiche = fiches.find((f) => memePage(f.id, notionInitial))
+        if (actif && fiche) reprendreFiche(fiche)
+      })
+      .catch(() => {})
+    return () => { actif = false }
+  }, [notionInitial, avecNotion])
+
   const set = (key) => (e) => setForm(f => ({ ...f, [key]: e.target.value }))
   const setNum = (key) => (e) => setForm(f => ({ ...f, [key]: e.target.value }))
   const toggle = (key) => (e) => setForm(f => ({ ...f, [key]: e.target.checked }))
@@ -451,6 +495,10 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
       setCodeError('Format attendu : 4 chiffres, tiret, 3 lettres majuscules (ex. 2024-ABC)')
       return
     }
+    if (mode === 'create' && correspondance.doublon) {
+      setCodeError(`Le numéro ${correspondance.numero ?? ''} est déjà pris dans le portail : ${correspondance.doublon.code_affaire}. Pas de doublon.`)
+      return
+    }
     setCodeError('')
     setFormError(null)
     setSaving(true)
@@ -461,7 +509,10 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
         const oldPhotoUrl = affaire?.photo_url ?? null
         finalPhotoUrl = await uploadPhoto(photoFile, folderId, oldPhotoUrl)
       }
-      await onSave({ ...avecTTC(cleanData(form)), photo_url: finalPhotoUrl ?? null })
+      const donnees = { ...avecTTC(cleanData(form)), photo_url: finalPhotoUrl ?? null }
+      // Rattachée à sa fiche Notion : choisie, ou du même numéro
+      if (avecNotion && correspondance.fiche) donnees.notion_page_id = correspondance.fiche.id
+      await onSave(donnees, { creerFiche })
       onClose()
     } catch (err) {
       if (err.message?.includes('affaires_code_affaire_key')) {
@@ -546,6 +597,17 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
           onSubmit={handleSubmit}
           style={{ flex: 1, overflowY: 'auto', padding: '28px 32px' }}
         >
+          {avecNotion && (
+            <RattachementNotion
+              notion={notion}
+              disponibles={disponibles}
+              choisie={choisie}
+              correspondance={correspondance}
+              code={form.code_affaire}
+              onChoisir={choisirFiche}
+              onDetacher={() => setChoisieId(null)}
+            />
+          )}
           {/* ── Photo de couverture ── */}
           <div style={{ marginBottom: 28 }}>
             <input

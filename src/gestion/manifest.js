@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { CalendarDays, ListChecks, Users } from 'lucide-react'
+import { CalendarDays, ListChecks, Users, FolderKanban } from 'lucide-react'
 
 // Le violet de la bulle « Gestion d'agence » de l'accueil
 export const ACCENT = '#7A4E9C'
@@ -27,6 +27,13 @@ export const outilsGestion = [
     Icone: ListChecks,
     description: 'Les tâches à faire de toutes les affaires, et en ajouter',
     component: lazy(() => import('./SuiviTaches')),
+  },
+  {
+    id: 'affaires',
+    label: 'Liste des affaires',
+    Icone: FolderKanban,
+    description: 'Toutes les affaires de Notion, celles du portail et celles qui n’y sont pas encore',
+    component: lazy(() => import('./ListeAffaires')),
   },
   {
     id: 'associes',

@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { useAuth } from '../core/auth/useAuth'
 import { rendus, prochaines, ecartJours, groupesTaches, initiales } from './gestionLogique'
-import { chargerCalendrier, chargerTaches, listerComptesAgence } from './gestionDonnees'
+import { chargerCalendrier, chargerTaches, listerComptesAgence, chargerAffairesPortail } from './gestionDonnees'
+import { lireAffairesNotion } from '../shared/notion/affairesNotion'
+import { rapprocherAffaires, comptesParFiltre } from '../shared/notion/affairesNotionLogique'
 import { outilsGestion, ACCENT, aujourdhuiLocal } from './manifest'
 
 // ─── Tableau de bord de Gestion d'agence ─────────────────────────────────────
@@ -57,11 +59,15 @@ export function TableauBordGestion() {
   const [calendrier, setCalendrier] = useState(null)
   const [taches, setTaches] = useState(null)
   const [comptes, setComptes] = useState(null)
+  const [listeAffaires, setListeAffaires] = useState(null)
 
   useEffect(() => {
     chargerCalendrier().then(setCalendrier).catch(() => setCalendrier(false))
     chargerTaches().then(setTaches).catch(() => setTaches(false))
     listerComptesAgence().then(setComptes).catch(() => setComptes(false))
+    Promise.all([lireAffairesNotion(), chargerAffairesPortail()])
+      .then(([notion, portail]) => setListeAffaires(comptesParFiltre(rapprocherAffaires(notion.fiches, portail))))
+      .catch(() => setListeAffaires(false))
   }, [])
 
   const resume = useMemo(() => {
@@ -98,6 +104,17 @@ export function TableauBordGestion() {
             {resume.miennes} pour vous
           </p>
         </>),
+    affaires: listeAffaires && (
+      <>
+        <Chiffre valeur={listeAffaires.notion + listeAffaires.portail} unite="affaires dans Notion" />
+        <p style={{ margin: 0, fontSize: 11, color: '#5E5854' }}>
+          {listeAffaires.notion > 0 && <strong>{listeAffaires.notion} pas encore dans le portail</strong>}
+          {listeAffaires.notion > 0 && listeAffaires['portail-seul'] > 0 && ' · '}
+          {listeAffaires['portail-seul'] > 0 && `${listeAffaires['portail-seul']} absente${listeAffaires['portail-seul'] > 1 ? 's' : ''} de Notion`}
+          {listeAffaires.notion === 0 && listeAffaires['portail-seul'] === 0 && 'Toutes sont dans le portail'}
+        </p>
+      </>
+    ),
     associes: resume.associes && (
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ display: 'flex' }}>

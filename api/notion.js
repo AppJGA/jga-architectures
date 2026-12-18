@@ -6,12 +6,17 @@
 // sont aussi des variables : le dépôt est public. Réservé à l'agence. Il ne
 // décide de rien : l'app calcule (synchroNotionLogique.js) et lui demande de
 // lire ou d'écrire. Conception : docs/superpowers/specs/2026-10-12-echeances-notion-design.md.
+// Sert aussi la base des affaires (« Atelier ») : liste complète pour la
+// gestion d'agence et « Nouvelle affaire », fiche créée pour une affaire née
+// dans le portail (affairesNotionLogique.js).
 
 import { verifierAgence, jetonDe } from './_agence.js'
 import {
   filtreEcheances, filtreAtelier, carteDepuisPage, referenceDepuisPage, proprietesCarte, proprietesNouvelleCarte, operationValide,
   dansColonne, pagesAVerifier, sourceEquipe, membreEquipeDepuisPage, relationEquipe,
 } from '../src/shared/notion/notionApiLogique.js'
+import { ficheAffaireDepuisPage, creationFicheValide, proprietesNouvelleFiche } from '../src/shared/notion/affairesNotionLogique.js'
+import { numeroAffaire } from '../src/shared/notion/codesAffaire.js'
 
 const NOTION = 'https://api.notion.com/v1'
 const VERSION = '2025-09-03'
@@ -139,6 +144,32 @@ export default async function handler(req, res) {
         references: affaires.pages.map(referenceDepuisPage).filter((r) => r.numero),
         complete: cartes.complete && connues.complete,
       })
+      return
+    }
+    // Liste des affaires de la gestion d'agence et de « Nouvelle affaire »
+    if (corps.action === 'affaires') {
+      const [affaires, membres] = await Promise.all([toutLire(jeton, atelier, null), equipe(jeton, planning)])
+      res.status(200).json({
+        affaires: affaires.pages.filter((p) => !p.in_trash && !p.archived).map(ficheAffaireDepuisPage),
+        equipe: membres,
+        complete: affaires.complete,
+      })
+      return
+    }
+    // Fiche d'une affaire créée dans le portail. Une fiche du même numéro
+    // apparue entre-temps (autre appareil, saisie dans Notion) est rendue au
+    // lieu d'en créer une seconde.
+    if (corps.action === 'creerAffaire' && creationFicheValide(corps)) {
+      const numero = numeroAffaire(corps.reference)
+      const { pages } = await toutLire(jeton, atelier, filtreAtelier(numero))
+      const existante = pages.find((p) => !p.in_trash && !p.archived && ficheAffaireDepuisPage(p).numero === numero)
+      if (existante) { res.status(200).json({ id: existante.id, url: existante.url ?? null, existante: true }); return }
+      const r = await appelNotion(jeton, '/pages', {
+        methode: 'POST', corps: { parent: { type: 'data_source_id', data_source_id: atelier }, properties: proprietesNouvelleFiche(corps) },
+      })
+      if (!r.ok) { res.status(502).json({ erreur: 'notion', statut: r.status, detail: (await r.text().catch(() => '')).slice(0, 300) }); return }
+      const page = await r.json()
+      res.status(200).json({ id: page.id, url: page.url ?? null, existante: false })
       return
     }
     if (corps.action === 'ecrire' && Array.isArray(corps.operations)

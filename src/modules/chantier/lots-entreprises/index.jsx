@@ -8,6 +8,7 @@ import { ordonnerPersonnes, libellePersonne } from '../../../shared/lots/personn
 import { useLotsEntreprises, useEntreprises } from '../../../shared/hooks/useLotsEntreprises'
 import { supabase } from '../../../core/supabase/client'
 import { numeroLot, lireNumeroSaisi } from '../../../shared/lots/numeroLot'
+import { PALETTE_LOTS, couleurLibre, couleurDuLot, teintePale } from '../../../shared/lots/couleursLots'
 import { ttcDe, tvaAffaire, formatEuros } from '../../../shared/montants'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
 import { LiensTelephone } from '../../../shared/components/LiensTelephone'
@@ -109,6 +110,8 @@ function LotFormModal({ lots, editingLot, onSave, onClose }) {
   const [form, setForm] = useState({
     numero: editingLot ? numeroLot(editingLot) : String(nextNumero),
     nom: editingLot?.nom ?? '',
+    // Un nouveau lot prend une couleur qu'aucun autre n'a encore
+    couleur: couleurDuLot(editingLot) ?? couleurLibre(lots),
   })
   const [saving, setSaving] = useState(false)
   const numeroLu = lireNumeroSaisi(form.numero)
@@ -117,7 +120,7 @@ function LotFormModal({ lots, editingLot, onSave, onClose }) {
   const handleSubmit = async () => {
     if (!canSave) return
     setSaving(true)
-    await onSave({ ...numeroLu, nom: form.nom.trim() })
+    await onSave({ ...numeroLu, nom: form.nom.trim(), couleur: form.couleur })
     setSaving(false)
   }
 
@@ -149,6 +152,7 @@ function LotFormModal({ lots, editingLot, onSave, onClose }) {
               {LOT_SUGGESTIONS.map(s => <option key={s} value={s} />)}
             </datalist>
           </div>
+          <ChoixCouleurLot valeur={form.couleur} onChange={couleur => setForm(f => ({ ...f, couleur }))} />
         </div>
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 24 }}>
@@ -161,6 +165,48 @@ function LotFormModal({ lots, editingLot, onSave, onClose }) {
       </div>
     </Overlay>
   )
+}
+
+// Couleur du lot : la même que dans le planning de chantier, et celle du
+// fond de ses remarques dans les comptes rendus (demande de l'agence)
+function ChoixCouleurLot({ valeur, onChange }) {
+  const egale = (c) => String(c).toLowerCase() === String(valeur).toLowerCase()
+  const personnalisee = !PALETTE_LOTS.some(egale)
+  return (
+    <div>
+      <label style={LABEL}>Couleur du lot</label>
+      <div role="radiogroup" aria-label="Couleur du lot" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        {PALETTE_LOTS.map(c => (
+          <button key={c} type="button" role="radio" aria-checked={egale(c)} aria-label={`Couleur ${c}`} onClick={() => onChange(c)} data-compact
+            style={{
+              width: 32, height: 32, minHeight: 32, minWidth: 32, borderRadius: 3, cursor: 'pointer', backgroundColor: c, padding: 0,
+              border: egale(c) ? '2px solid #1F1B17' : '0.5px solid rgba(0,0,0,0.15)',
+              boxShadow: egale(c) ? 'inset 0 0 0 2px white' : 'none',
+            }} />
+        ))}
+        <label title="Autre couleur" style={{
+          position: 'relative', width: 32, height: 32, borderRadius: 3, cursor: 'pointer', overflow: 'hidden',
+          backgroundColor: personnalisee ? valeur : 'white',
+          border: personnalisee ? '2px solid #1F1B17' : '0.5px dashed rgba(0,0,0,0.35)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, color: '#5E5854',
+        }}>
+          {!personnalisee && '+'}
+          <input type="color" value={valeur} aria-label="Autre couleur" onChange={e => onChange(e.target.value)}
+            style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }} />
+        </label>
+      </div>
+      <p style={{ fontSize: 11, color: '#9C9591', marginTop: 6 }}>
+        Utilisée par le planning de chantier et pour le fond des remarques de ce lot dans les visites.
+      </p>
+    </div>
+  )
+}
+
+// Pastille de la couleur du lot, devant son numéro
+function PastilleLot({ lot, taille = 10 }) {
+  const couleur = couleurDuLot(lot)
+  if (!couleur) return null
+  return <span aria-hidden="true" style={{ display: 'inline-block', width: taille, height: taille, borderRadius: 2, backgroundColor: couleur, marginRight: 6, verticalAlign: 'middle', flexShrink: 0 }} />
 }
 
 const NOUVELLE = '__nouvelle__'
@@ -547,19 +593,24 @@ function InterlocuteurFormModal({ lot, onSave, onClose }) {
 
 // ─── LotCard ──────────────────────────────────────────────────────────────────
 function LotCard({ lot, isSelected, menuOpen, onSelect, onOpenMenu, onEdit, onDelete }) {
+  // Fond pâle de la couleur du lot (celle du planning et des remarques des
+  // visites, demande de l'agence) ; le lot choisi, un peu plus soutenu et
+  // cerné de sa couleur
+  const couleur = couleurDuLot(lot)
+  const fond = teintePale(couleur, isSelected ? 0.22 : 0.1)
+  const bordure = isSelected ? `1.5px solid ${couleur ?? '#2A8A4E'}` : '0.5px solid rgba(0,0,0,0.08)'
   return (
     <div
       onClick={onSelect}
       style={{
         position: 'relative',
-        backgroundColor: isSelected ? 'rgba(42,138,78,0.12)' : 'white',
+        backgroundColor: fond ?? (isSelected ? 'rgba(42,138,78,0.12)' : 'white'),
         borderRadius: 2,
-        border: isSelected ? '1.5px solid #2A8A4E' : '0.5px solid rgba(0,0,0,0.08)',
+        border: bordure,
+        borderLeft: couleur ? `4px solid ${couleur}` : bordure,
         padding: '10px 12px', marginBottom: 6,
         cursor: 'pointer', transition: 'border-color 0.15s',
       }}
-      onMouseEnter={e => { if (!isSelected) e.currentTarget.style.borderColor = 'rgba(99,153,34,0.4)' }}
-      onMouseLeave={e => { if (!isSelected) e.currentTarget.style.border = '0.5px solid rgba(0,0,0,0.08)' }}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 4 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -704,12 +755,12 @@ function InfoRow({ label, value, href }) {
 function LotDetail({ lot, tva = 1.2, onEditLot, onEditMarche, onAssign, onEditInterlocuteur, children }) {
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 12, backgroundColor: '#FAF7F2' }}>
-      {/* En-tête lot */}
-      <div style={{ backgroundColor: 'white', borderRadius: 0, padding: 16 }}>
+      {/* En-tête lot, liseré de la couleur du lot comme dans la liste */}
+      <div style={{ backgroundColor: 'white', borderRadius: 0, padding: 16, ...(couleurDuLot(lot) && { borderLeft: `4px solid ${couleurDuLot(lot)}` }) }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
           <div>
             <p style={{ fontSize: 10, fontWeight: 500, color: '#9C9591', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 4 }}>
-              Lot {numeroLot(lot)}
+              <PastilleLot lot={lot} taille={11} />Lot {numeroLot(lot)}
             </p>
             <h2 style={{ fontSize: 18, fontWeight: 500, color: '#1F1B17' }}>{lot.nom}</h2>
           </div>

@@ -310,6 +310,17 @@ création avec reprise de la visite précédente) et `useCompteRendu` (un CR).
   extérieur ni pour les propositions de l'IA. Sans la 096 (sonde dans
   `useCompteRendu`, `plusieursDestinataires` du `CrContexte`), rien ne
   change à l'écran.
+- **Couleur du lot** (demande de l'agence, 2026-12-18, aucune migration :
+  `lots.couleur` de la 008, celle du planning) : fond pâle des remarques
+  sur la tablette et au bureau (`fondRemarque` — le lot du groupe où la
+  remarque est affichée, `_par`, sinon son principal ; blanc pour l'équipe),
+  pastille au titre du groupe (`couleurGroupe`) ; le PDF ne change pas. Se
+  règle dans « Entreprises et lots » (fenêtre du lot, `ChoixCouleurLot` ;
+  un nouveau lot prend une couleur libre, `couleurLibre`) comme dans le
+  planning. Liste des lots : fond pâle et liseré de leur couleur.
+  `shared/lots/couleursLots.js` (`PALETTE_LOTS`, `teintePale` opaque —
+  une transparence laissait voir le beige de la page), testé dans
+  `couleurs-lots.test.js`.
 - **Glisser une remarque vers un autre destinataire** (mode Visite et
   éditeur de bureau, parties VI / VII) : une poignée (⋮⋮, `touch-action:
   none` — le reste de la carte fait toujours défiler la liste au doigt)

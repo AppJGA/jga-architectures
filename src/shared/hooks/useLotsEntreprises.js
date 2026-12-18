@@ -26,6 +26,8 @@ function flattenLot(lot) {
     numero: lot.numero,
     numero_affiche: lot.numero_affiche ?? null,
     nom: lot.nom,
+    // Couleur du planning, reprise par les remarques des comptes rendus
+    couleur: lot.couleur ?? null,
     ordre: lot.ordre,
     created_at: lot.created_at,
     lot_entreprise_id: le?.id ?? null,
@@ -93,13 +95,13 @@ export function useLotsEntreprises(affaireId) {
     return { error: err }
   }
 
-  const createLot = ({ numero, numero_affiche = null, nom }) => ecrireLot((avecTexte) => supabase.from('lots').insert({
-    affaire_id: affaireId, numero, nom, ordre: numero, ...(avecTexte ? { numero_affiche } : {}),
+  const createLot = ({ numero, numero_affiche = null, nom, couleur }) => ecrireLot((avecTexte) => supabase.from('lots').insert({
+    affaire_id: affaireId, numero, nom, ordre: numero, ...(couleur && { couleur }), ...(avecTexte ? { numero_affiche } : {}),
   }))
 
-  const updateLot = (lotId, { numero, numero_affiche = null, nom }) => ecrireLot((avecTexte) => supabase
+  const updateLot = (lotId, { numero, numero_affiche = null, nom, couleur }) => ecrireLot((avecTexte) => supabase
     .from('lots')
-    .update({ numero, nom, ordre: numero, ...(avecTexte ? { numero_affiche } : {}) })
+    .update({ numero, nom, ordre: numero, ...(couleur && { couleur }), ...(avecTexte ? { numero_affiche } : {}) })
     .eq('id', lotId))
 
   const deleteLot = async (lotId) => {

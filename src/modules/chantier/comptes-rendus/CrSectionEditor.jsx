@@ -1,5 +1,5 @@
 import { useState, useMemo, createContext, useContext } from 'react'
-import { estPartieRemarques, groupesDestinataires, numerosParties, champsDestinataire as versChamps, remarquesInvitees, groupesDuFiltre, aussiPour } from './remarquesLogique'
+import { estPartieRemarques, groupesDestinataires, numerosParties, champsDestinataire as versChamps, remarquesInvitees, groupesDuFiltre, aussiPour, fondRemarque, couleurGroupe } from './remarquesLogique'
 import { creerRemarqueAdressee, champsModification, champsDepot } from './rangerRemarque'
 import { PanneauRemarque, PanneauSuite } from './PanneauxVisite'
 import { EtiquetteProposition, ExtraitProposition, BoutonsProposition } from './enregistrement/Proposition'
@@ -523,6 +523,8 @@ function RemarqueRow({ rem, idx, total, crDate, lots, interlocuteurs, zones, sec
   const sousSousRems = rem.sous_remarques ?? []
   const proposee = !!rem.a_valider
   const aussi = aussiPour(rem, { lots, interlocuteurs })
+  // Fond pâle de la couleur du lot (celle du planning de chantier)
+  const fond = fondRemarque(rem, lots ?? [])
   const modifier = () => (onModifier ? onModifier(rem) : setEditOpen(true))
 
   if (editOpen && !lectureSeule) return (
@@ -556,7 +558,7 @@ function RemarqueRow({ rem, idx, total, crDate, lots, interlocuteurs, zones, sec
     <div id={`cr-remarque-${rem.id}`} style={{ display: hidden ? 'none' : 'block', marginBottom: 4, scrollMarginTop: 120 }}>
       <div style={{
         display: 'flex', gap: 8, padding: '8px 10px', borderRadius: 2,
-        backgroundColor: selection.has(rem.id) ? 'rgba(232,96,44,0.06)' : 'white',
+        backgroundColor: selection.has(rem.id) ? 'rgba(232,96,44,0.06)' : fond ?? 'white',
         border: `0.5px solid ${selection.has(rem.id) ? 'rgba(232,96,44,0.45)' : 'rgba(0,0,0,0.06)'}`,
         ...(proposee ? styleProposition : {}),
       }}>
@@ -943,6 +945,7 @@ function PartieRemarquesView({ section, crDate, lots, interlocuteurs, zones, ops
       {groupes.map(g => (
         <div key={g.cle} style={{ marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, backgroundColor: '#E9E2D6', padding: '4px 12px', fontSize: 11, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#5E5854', marginBottom: 6 }}>
+            {couleurGroupe(g.cle, lots) && <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, flexShrink: 0, background: couleurGroupe(g.cle, lots) }} />}
             <span style={{ flex: 1 }}>{g.titre}</span>
             {!lectureSeule && g.destinataire && (
               <button type="button" className="jga-action" onClick={() => onNouvelle(g.destinataire)} data-compact title={`Nouvelle remarque pour ${g.titre}`}

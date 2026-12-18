@@ -7,7 +7,7 @@ import { useCr } from './CrContexte'
 import { Panneau, PanneauRemarque, PanneauSuite, PanneauPresences, PanneauStatuts, PanneauAvancement } from './PanneauxVisite'
 import { piecesPourConsultation } from '../../etude/pieces-ecrites/piecesDonnees'
 import { RecherchePieces } from '../../etude/pieces-ecrites/RecherchePieces'
-import { libelleLot, nomInterlocuteur, numerosParties, champsDestinataire, aussiPour } from './remarquesLogique'
+import { libelleLot, nomInterlocuteur, numerosParties, champsDestinataire, aussiPour, fondRemarque, couleurGroupe } from './remarquesLogique'
 import { creerRemarqueAdressee, champsModification, champsDepot } from './rangerRemarque'
 import { usePhotosRemarque, PhotosContexte } from './usePhotosRemarque'
 import { PhotosDeRemarque } from './PhotosRemarque'
@@ -144,6 +144,8 @@ function CarteRemarque({ rem, cr, lots, interlocuteurs, zones, ftms, ouvrirFtm, 
   const enRetard = estEnRetard(rem, cr.date_reunion)
   const destinataire = libelleDestinataire(rem, lots, interlocuteurs)
   const aussi = aussiPour(rem, { lots, interlocuteurs })
+  // Fond pâle de la couleur du lot (celle du planning de chantier)
+  const fond = fondRemarque(rem, lots)
   const zoneLibelle = libelleZone(rem, zones)
   const ftm = ftmDeRemarque(ftms, rem)
   const pastille = plansCr.pastilles.find(p => p.remarque_id === rem.id)
@@ -158,7 +160,7 @@ function CarteRemarque({ rem, cr, lots, interlocuteurs, zones, ftms, ouvrirFtm, 
     <article
       id={`visite-remarque-${rem.id}`}
       style={{
-        background: 'white', padding: '14px 16px', scrollMarginTop: 180,
+        background: fond ?? 'white', padding: '14px 16px', scrollMarginTop: 180,
         borderTop: `1px solid ${surbrillance ? '#E8602C' : 'rgba(0,0,0,0.08)'}`,
         borderRight: `1px solid ${surbrillance ? '#E8602C' : 'rgba(0,0,0,0.08)'}`,
         borderBottom: `1px solid ${surbrillance ? '#E8602C' : 'rgba(0,0,0,0.08)'}`,
@@ -601,6 +603,7 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
                 <div key={sg.cle} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: sg.titre ? 14 : 0 }}>
                   {sg.titre && (
                     <h3 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 0', fontSize: 15, fontWeight: 600, color: '#1F1B17' }}>
+                      {couleurGroupe(sg.cle, lots) && <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 3, flexShrink: 0, background: couleurGroupe(sg.cle, lots) }} />}
                       <span style={{ flex: 1 }}>{sg.titre} <span style={{ fontWeight: 400, color: '#9C9591' }}>· {sg.remarques.length}</span></span>
                       {!lectureSeule && !contributeur && sg.destinataire && (
                         <button type="button" onClick={() => setPanneau({ type: 'nouvelle', destinataire: sg.destinataire })}

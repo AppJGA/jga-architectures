@@ -7,6 +7,7 @@
 // (tests/remarques-destinataires.test.js).
 
 import { numeroLot } from '../../../shared/lots/numeroLot'
+import { couleurDuLot, teintePale } from '../../../shared/lots/couleursLots'
 
 export const PARTIES_REMARQUES = [
   { type: 'equipe', numero_romain: 'VI', titre: 'ÉQUIPE DE MAÎTRISE D’ŒUVRE ET MAÎTRISE D’OUVRAGE' },
@@ -356,4 +357,30 @@ export function groupesDuFiltre(groupes, destinataire, contexte) {
   if (destinataire === 'aucun') return groupes.filter((g) => g.cle === 'aucun')
   const cle = cleGroupe(destinataire, contexte)
   return groupes.filter((g) => g.cle === cle)
+}
+
+// ─── Couleur du lot ──────────────────────────────────────────────────────────
+
+/**
+ * Lot sous lequel la remarque est affichée : celui de son groupe (`_par`,
+ * une remarque à plusieurs destinataires change de lot d'un groupe à
+ * l'autre), sinon son destinataire principal ; null pour l'équipe.
+ */
+export function lotAffiche(rem, lots = []) {
+  const cle = rem?._par ?? cleDestinataire(rem)
+  return cle?.startsWith('lot:') ? lots.find((l) => l.id === cle.slice(4)) ?? null : null
+}
+
+/**
+ * Fond d'une remarque : teinte pâle de la couleur de son lot (celle du
+ * planning de chantier, demande de l'agence, 2026-12-18) ; null pour une
+ * remarque à l'équipe ou sans destinataire (fond blanc).
+ */
+export function fondRemarque(rem, lots = []) {
+  return teintePale(couleurDuLot(lotAffiche(rem, lots)))
+}
+
+/** Couleur du lot d'un groupe (pastille du titre) ; null hors des lots. */
+export function couleurGroupe(cleGroupe, lots = []) {
+  return cleGroupe?.startsWith('lot:') ? couleurDuLot(lots.find((l) => l.id === cleGroupe.slice(4))) : null
 }

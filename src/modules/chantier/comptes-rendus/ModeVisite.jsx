@@ -7,8 +7,8 @@ import { useCr } from './CrContexte'
 import { Panneau, PanneauRemarque, PanneauSuite, PanneauPresences, PanneauStatuts, PanneauAvancement } from './PanneauxVisite'
 import { piecesPourConsultation } from '../../etude/pieces-ecrites/piecesDonnees'
 import { RecherchePieces } from '../../etude/pieces-ecrites/RecherchePieces'
-import { libelleLot, nomInterlocuteur, numerosParties, champsDestinataire } from './remarquesLogique'
-import { creerRemarqueAdressee, champsModification } from './rangerRemarque'
+import { libelleLot, nomInterlocuteur, numerosParties, champsDestinataire, aussiPour } from './remarquesLogique'
+import { creerRemarqueAdressee, champsModification, champsDepot } from './rangerRemarque'
 import { usePhotosRemarque, PhotosContexte } from './usePhotosRemarque'
 import { PhotosDeRemarque } from './PhotosRemarque'
 import { usePlansCr } from './PlansContexte'
@@ -77,7 +77,9 @@ function useEnLigne() {
   return enLigne
 }
 
-function libelleDestinataire(rem, lots, interlocuteurs) {
+function libelleDestinataire(remarque, lots, interlocuteurs) {
+  // Sous un groupe, le destinataire qui l'y a placée (migration 096)
+  const rem = remarque._par ? { ...remarque, ...champsDestinataire(remarque._par) } : remarque
   if (rem.lot_id) {
     const l = lots.find(x => x.id === rem.lot_id)
     if (l) return libelleLot(l)
@@ -141,6 +143,7 @@ function CarteRemarque({ rem, cr, lots, interlocuteurs, zones, ftms, ouvrirFtm, 
   const statut = infosStatut(rem)
   const enRetard = estEnRetard(rem, cr.date_reunion)
   const destinataire = libelleDestinataire(rem, lots, interlocuteurs)
+  const aussi = aussiPour(rem, { lots, interlocuteurs })
   const zoneLibelle = libelleZone(rem, zones)
   const ftm = ftmDeRemarque(ftms, rem)
   const pastille = plansCr.pastilles.find(p => p.remarque_id === rem.id)
@@ -173,6 +176,7 @@ function CarteRemarque({ rem, cr, lots, interlocuteurs, zones, ftms, ouvrirFtm, 
           : <span title="Le numéro est attribué à l’envoi" style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: '#9C9591' }}>n° en attente</span>}
         {rem.sousSection && <span style={{ fontSize: 12, color: '#9C9591' }}>{rem.sousSection.code} {rem.sousSection.titre}</span>}
         {destinataire && !masquerDestinataire && <span style={{ fontSize: 12, fontWeight: 500, color: '#2A8A4E', background: 'rgba(42,138,78,0.10)', borderRadius: 3, padding: '2px 8px' }}>{destinataire}</span>}
+        {aussi.length > 0 && <span title="La même remarque figure aussi sous ces destinataires" style={{ fontSize: 12, color: '#5E5854', background: '#F1EFE8', borderRadius: 3, padding: '2px 8px' }}>Aussi pour : {aussi.join(', ')}</span>}
         {zoneLibelle && <span style={{ fontSize: 12, fontWeight: 500, color: '#1B3A5C', background: 'rgba(27,58,92,0.10)', borderRadius: 3, padding: '2px 8px' }}>{zoneLibelle}</span>}
         {signature && <span style={{ fontSize: 12, fontWeight: 500, color: '#6B4E9B', background: 'rgba(107,78,155,0.10)', borderRadius: 3, padding: '2px 8px' }}>{signature}</span>}
         {ftm && (
@@ -402,7 +406,8 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
   // du destinataire, donc partie VI ↔ VII si besoin, et hors ligne aussi
   const glisser = useGlisserRemarque({
     onDeposer: async (rem, cle) => {
-      const champs = await champsModification(ops, sections, rem, cle, champsDestinataire(cle))
+      // Seul le destinataire du groupe d'où part le geste change (migration 096)
+      const champs = await champsDepot(ops, sections, rem, cle, { lots: lotsAffaire ?? [], interlocuteurs: interlocuteurs ?? [] }, !!acces.plusieursDestinataires)
       await ops.updateRemarque(rem.id, champs).catch(() => {})
       setDestinataire('')
       montrer(rem.id)

@@ -156,42 +156,204 @@ export function destinataireParDefaut(memo, choix) {
   return tous.some((c) => c.cle === memo) ? memo : ''
 }
 
+// ─── Plusieurs destinataires (migration 096) ─────────────────────────────────
+//
+// Une remarque peut viser plusieurs lots ou membres de l'équipe. Elle reste
+// UNE remarque (même numéro, même statut) : le principal (`lot_id` /
+// `interlocuteur_id`) la range dans sa partie, les autres
+// (`autres_destinataires`, [{ cle, libelle }]) la font apparaître aussi sous
+// leur groupe — dans l'autre partie s'il le faut (`remarquesInvitees`).
+
+const CLE_VALIDE = /^(lot|interlo):./
+
+/** Autres destinataires, sans doublon ni le principal : [{ cle, libelle }]. */
+export function autresDestinataires(r) {
+  const principal = cleDestinataire(r)
+  const vus = new Set(principal ? [principal] : [])
+  const liste = Array.isArray(r?.autres_destinataires) ? r.autres_destinataires : []
+  const resultat = []
+  for (const d of liste) {
+    const cle = typeof d === 'string' ? d : d?.cle
+    if (!cle || !CLE_VALIDE.test(cle) || vus.has(cle)) continue
+    vus.add(cle)
+    resultat.push({ cle, libelle: (typeof d === 'object' && d?.libelle) || null })
+  }
+  return resultat
+}
+
+/** Toutes les clés de destinataire, le principal en tête. */
+export function destinatairesDe(r) {
+  const principal = cleDestinataire(r)
+  return [...(principal ? [principal] : []), ...autresDestinataires(r).map((a) => a.cle)]
+}
+
+/** La remarque vise-t-elle ce destinataire (principal ou autre) ? */
+export function aPourDestinataire(r, cle) {
+  if (!cle) return false
+  if (cle.startsWith('lot:') && r?.lot_id === cle.slice(4)) return true
+  if (cle.startsWith('interlo:') && r?.interlocuteur_id === cle.slice(8)) return true
+  return autresDestinataires(r).some((a) => a.cle === cle)
+}
+
+/** Nom gardé avec un autre destinataire : le titre de son groupe. */
+export function libelleDestinataire(cle, { lots = [], interlocuteurs = [] } = {}) {
+  if (cle?.startsWith('lot:')) {
+    const lot = lots.find((l) => l.id === cle.slice(4))
+    return lot ? libelleLot(lot) : null
+  }
+  if (cle?.startsWith('interlo:')) {
+    const i = interlocuteurs.find((x) => x.id === cle.slice(8))
+    return i ? libelleRole(i) : null
+  }
+  return null
+}
+
+/**
+ * Champ à écrire pour les autres destinataires. `precedents` (ceux de la
+ * remarque avant modification) garde le nom d'un lot ou d'une personne
+ * supprimés depuis.
+ */
+export function champsAutresDestinataires(principal, cles = [], contexte = {}, precedents = []) {
+  const vus = new Set(principal ? [principal] : [])
+  const autres = []
+  for (const cle of cles) {
+    if (!cle || !CLE_VALIDE.test(cle) || vus.has(cle)) continue
+    vus.add(cle)
+    const ancien = precedents.find((p) => p.cle === cle)?.libelle ?? null
+    autres.push({ cle, libelle: libelleDestinataire(cle, contexte) ?? ancien })
+  }
+  return { autres_destinataires: autres }
+}
+
+/**
+ * Remarques des autres parties (VI ↔ VII) qui visent aussi un destinataire de
+ * la partie `type` : affichées sous lui, marquées `_invitee` (leur principal
+ * reste chez elles).
+ */
+export function remarquesInvitees(sections = [], type) {
+  if (!PARTIES_REMARQUES.some((p) => p.type === type)) return []
+  return sections
+    .filter((s) => estPartieRemarques(s) && s.type_section !== type)
+    .flatMap((s) => [...(s.directRemarques ?? []), ...(s.sousSections ?? []).flatMap((ss) => ss.remarques ?? [])])
+    .filter((r) => autresDestinataires(r).some((a) => typePourDestinataire(a.cle) === type))
+    .map((r) => ({ ...r, _invitee: true }))
+}
+
+/**
+ * Destinataires sous lesquels la remarque est placée dans la partie `type` :
+ * le principal (sauf pour une invitée), puis les autres de cette partie.
+ */
+export function destinatairesPlaces(r, type) {
+  const principal = r?._invitee ? [] : [cleDestinataire(r)].filter(Boolean)
+  const autres = autresDestinataires(r).map((a) => a.cle).filter((c) => !type || typePourDestinataire(c) === type)
+  return [...principal, ...autres]
+}
+
 // ─── Regroupement ────────────────────────────────────────────────────────────
+
+// Groupe d'un destinataire : son lot, son rôle, sinon le nom recopié
+function groupeDe(cle, { lots = [], interlocuteurs = [] } = {}, libelleRepli = null) {
+  if (cle?.startsWith('lot:')) {
+    const lot = lots.find((l) => l.id === cle.slice(4))
+    if (lot) return { cle: `lot:${lot.id}`, titre: libelleLot(lot), destinataire: `lot:${lot.id}`, rang: [0, Number(lot.numero) || 0] }
+  }
+  if (cle?.startsWith('interlo:')) {
+    const interlo = interlocuteurs.find((i) => i.id === cle.slice(8))
+    if (interlo) {
+      const role = libelleRole(interlo)
+      const duRole = interlocuteurs.filter((i) => libelleRole(i) === role).sort(parOrdre)
+      return { cle: `role:${role}`, titre: role, destinataire: `interlo:${duRole[0].id}`, rang: [0, duRole[0].ordre ?? 99] }
+    }
+  }
+  if (libelleRepli) return { cle: `copie:${libelleRepli}`, titre: libelleRepli, destinataire: null, rang: [1, 0] }
+  return null
+}
+
+// Groupe du destinataire principal ; « À attribuer » s'il n'en a pas
+function groupePrincipal(r, contexte) {
+  const lots = contexte?.lots ?? []
+  const interlocuteurs = contexte?.interlocuteurs ?? []
+  const lot = r.lot_id ? lots.find((l) => l.id === r.lot_id) : null
+  if (lot) return groupeDe(`lot:${lot.id}`, contexte)
+  if (r.interlocuteur_id && interlocuteurs.some((i) => i.id === r.interlocuteur_id)) return groupeDe(`interlo:${r.interlocuteur_id}`, contexte)
+  if (r.copie_destinataire) return groupeDe(null, contexte, r.copie_destinataire)
+  return { cle: 'aucun', titre: 'À attribuer', destinataire: null, rang: [2, 0] }
+}
+
+/** Clé du groupe d'un destinataire (filtre « pour un lot ») ; null s'il est inconnu. */
+export function cleGroupe(cle, contexte) {
+  return groupeDe(cle, contexte)?.cle ?? null
+}
 
 /**
  * Remarques d'une partie, en groupes : un par lot (dans l'ordre des numéros),
  * un par rôle (plusieurs personnes du même rôle ensemble, dans l'ordre de
  * l'équipe), un par destinataire supprimé (nom recopié), puis « À attribuer ».
+ * Une remarque à plusieurs destinataires apparaît dans chacun de leurs
+ * groupes (une fois par groupe) ; `type` limite les autres destinataires à
+ * ceux de la partie affichée.
+ *
+ * Chaque remarque placée est une copie qui porte `_groupe` (clé du groupe) et
+ * `_par` (destinataire qui l'y a mise) : la mention « Aussi pour » et le geste
+ * de glisser en dépendent.
  *
  * `destinataire` : celui qu'un « + » sur le titre du groupe propose.
  *
  * @returns [{ cle, titre, destinataire, remarques }]
  */
-export function groupesDestinataires(remarques = [], { lots = [], interlocuteurs = [] } = {}) {
+export function groupesDestinataires(remarques = [], contexte = {}, { type = null } = {}) {
   const groupes = new Map()
-  const ajouter = (cle, donnees, r) => {
-    const g = groupes.get(cle) ?? { cle, ...donnees, remarques: [] }
-    g.remarques.push(r)
-    groupes.set(cle, g)
+  const ajouter = (g, r) => {
+    const groupe = groupes.get(g.cle) ?? { ...g, remarques: [] }
+    groupe.remarques.push(r)
+    groupes.set(g.cle, groupe)
   }
 
   for (const r of remarques) {
-    const lot = r.lot_id ? lots.find((l) => l.id === r.lot_id) : null
-    const interlo = r.interlocuteur_id ? interlocuteurs.find((i) => i.id === r.interlocuteur_id) : null
-    if (lot) {
-      ajouter(`lot:${lot.id}`, { titre: libelleLot(lot), destinataire: `lot:${lot.id}`, rang: [0, Number(lot.numero) || 0] }, r)
-    } else if (interlo) {
-      const role = libelleRole(interlo)
-      const duRole = interlocuteurs.filter((i) => libelleRole(i) === role).sort(parOrdre)
-      ajouter(`role:${role}`, { titre: role, destinataire: `interlo:${duRole[0].id}`, rang: [0, duRole[0].ordre ?? 99] }, r)
-    } else if (r.copie_destinataire) {
-      ajouter(`copie:${r.copie_destinataire}`, { titre: r.copie_destinataire, destinataire: null, rang: [1, 0] }, r)
-    } else {
-      ajouter('aucun', { titre: 'À attribuer', destinataire: null, rang: [2, 0] }, r)
+    const places = new Set()
+    const placer = (g, par) => {
+      if (!g || places.has(g.cle)) return
+      places.add(g.cle)
+      ajouter(g, { ...r, _groupe: g.cle, _par: par })
+    }
+    if (!r._invitee) placer(groupePrincipal(r, contexte), cleDestinataire(r) || null)
+    for (const a of autresDestinataires(r)) {
+      if (type && typePourDestinataire(a.cle) !== type) continue
+      placer(groupeDe(a.cle, contexte, a.libelle), a.cle)
     }
   }
 
   return [...groupes.values()]
     .sort((a, b) => a.rang[0] - b.rang[0] || a.rang[1] - b.rang[1] || a.titre.localeCompare(b.titre))
     .map((g) => ({ cle: g.cle, titre: g.titre, destinataire: g.destinataire, remarques: g.remarques }))
+}
+
+/**
+ * Titres des autres groupes où figure la remarque (« Aussi pour : … ») ;
+ * vide pour une remarque à un seul destinataire.
+ */
+export function aussiPour(rem, contexte = {}) {
+  const autres = autresDestinataires(rem)
+  if (autres.length === 0) return []
+  const vus = new Set([rem._groupe, 'aucun'])
+  const titres = []
+  const noter = (g) => {
+    if (!g || vus.has(g.cle)) return
+    vus.add(g.cle)
+    titres.push(g.titre)
+  }
+  noter(groupePrincipal(rem, contexte))
+  for (const a of autres) noter(groupeDe(a.cle, contexte, a.libelle))
+  return titres
+}
+
+/**
+ * Filtre « pour un destinataire » : seul son groupe reste (une remarque à
+ * plusieurs destinataires n'est pas répétée sous les autres).
+ */
+export function groupesDuFiltre(groupes, destinataire, contexte) {
+  if (!destinataire) return groupes
+  if (destinataire === 'aucun') return groupes.filter((g) => g.cle === 'aucun')
+  const cle = cleGroupe(destinataire, contexte)
+  return groupes.filter((g) => g.cle === cle)
 }

@@ -1,6 +1,6 @@
 import { useState, useMemo, createContext, useContext } from 'react'
-import { estPartieRemarques, groupesDestinataires, numerosParties, champsDestinataire } from './remarquesLogique'
-import { creerRemarqueAdressee, champsModification } from './rangerRemarque'
+import { estPartieRemarques, groupesDestinataires, numerosParties, champsDestinataire as versChamps, remarquesInvitees, groupesDuFiltre, aussiPour } from './remarquesLogique'
+import { creerRemarqueAdressee, champsModification, champsDepot } from './rangerRemarque'
 import { PanneauRemarque, PanneauSuite } from './PanneauxVisite'
 import { EtiquetteProposition, ExtraitProposition, BoutonsProposition } from './enregistrement/Proposition'
 import { styleProposition } from './enregistrement/styleProposition'
@@ -36,6 +36,7 @@ const EditeurContexte = createContext({
   historiqueDe: () => [], dateReference: null,
   ftms: [], ouvrirFtm: () => {},
   demarrerGlisser: null,
+  sections: [], filtreDestinataire: '',
 })
 
 // ─── Utilitaires ──────────────────────────────────────────────────────────────
@@ -313,8 +314,10 @@ function RemarqueForm({ initial, crDate, lots, interlocuteurs, zones = [], secti
 // ─── Badge d'attribution ──────────────────────────────────────────────────────
 // Évolution 1: masqué pour les sections 'general'
 
-function AttrBadge({ rem, lots, interlocuteurs, sectionType }) {
+function AttrBadge({ rem: remarque, lots, interlocuteurs, sectionType }) {
   if (sectionType === 'general') return null
+  // Sous un groupe, le destinataire qui l'y a placée (migration 096)
+  const rem = remarque._par ? { ...remarque, ...versChamps(remarque._par) } : remarque
   // Partie VII : la remarque est déjà sous le titre de son lot
   if (sectionType === 'entreprises' && rem.lot_id && !destinataireIntrouvable(rem, lots, interlocuteurs)) return null
   if (destinataireIntrouvable(rem, lots, interlocuteurs)) {
@@ -519,6 +522,7 @@ function RemarqueRow({ rem, idx, total, crDate, lots, interlocuteurs, zones, sec
 
   const sousSousRems = rem.sous_remarques ?? []
   const proposee = !!rem.a_valider
+  const aussi = aussiPour(rem, { lots, interlocuteurs })
   const modifier = () => (onModifier ? onModifier(rem) : setEditOpen(true))
 
   if (editOpen && !lectureSeule) return (
@@ -588,6 +592,11 @@ function RemarqueRow({ rem, idx, total, crDate, lots, interlocuteurs, zones, sec
             <AttrBadge rem={rem} lots={lots} interlocuteurs={interlocuteurs} sectionType={sectionType} />
             {proposee && <EtiquetteProposition petite />}
           </div>
+          {aussi.length > 0 && (
+            <p title="La même remarque figure aussi sous ces destinataires" style={{ fontSize: 11, color: '#5E5854', margin: '3px 0 0', fontStyle: 'italic' }}>
+              Aussi pour : {aussi.join(', ')}
+            </p>
+          )}
           {proposee && <ExtraitProposition rem={rem} petit />}
           {proposee && !lectureSeule && (
             <div style={{ marginTop: 6 }}>
@@ -915,11 +924,16 @@ function InterlocuteursGroupedView({ section, crDate, lots, interlocuteurs, zone
 
 function PartieRemarquesView({ section, crDate, lots, interlocuteurs, zones, ops, filterFn, onNouvelle, onOuvrirSuite, onModifier }) {
   const lectureSeule = !peutOrganiser(useCr())
+  const { sections, filtreDestinataire } = useContext(EditeurContexte)
+  const contexte = { lots, interlocuteurs: interlocuteurs ?? [] }
+  // Une remarque de l'autre partie qui vise aussi un destinataire d'ici
+  // s'affiche aussi sous lui (migration 096)
   const visibles = [
     ...(section.directRemarques ?? []),
     ...(section.sousSections ?? []).flatMap(ss => ss.remarques ?? []),
+    ...remarquesInvitees(sections ?? [], section.type_section),
   ].filter(filterFn)
-  const groupes = groupesDestinataires(visibles, { lots, interlocuteurs })
+  const groupes = groupesDuFiltre(groupesDestinataires(visibles, contexte, { type: section.type_section }), filtreDestinataire, contexte)
 
   if (groupes.length === 0) {
     return <p style={{ fontSize: 11, color: '#9C9591', fontStyle: 'italic', padding: '4px 0 4px 4px' }}>Aucune remarque</p>
@@ -1389,7 +1403,8 @@ export function CrSectionEditor({ sections, crId, crDate, interlocuteurs, lotEnt
   // Glisser une remarque vers un autre destinataire, comme au mode Visite
   const glisser = useGlisserRemarque({
     onDeposer: async (rem, cle) => {
-      const champs = await champsModification(ops, sections, rem, cle, champsDestinataire(cle))
+      // Seul le destinataire du groupe d'où part le geste change (migration 096)
+      const champs = await champsDepot(ops, sections, rem, cle, { lots, interlocuteurs: interlocuteurs ?? [] }, !!acces.plusieursDestinataires)
       await ops.updateRemarque(rem.id, champs).catch(() => {})
     },
   })
@@ -1437,8 +1452,11 @@ export function CrSectionEditor({ sections, crId, crDate, interlocuteurs, lotEnt
       dateReference: crDate,
       ftms, ouvrirFtm,
       demarrerGlisser: glisser.demarrer,
+      // Parties VI / VII : les remarques de l'autre partie qui visent aussi
+      // un destinataire d'ici (migration 096), et le filtre du destinataire
+      sections, filtreDestinataire: filtre.destinataire,
     }
-  }, [modeSelection, selection, historique, crId, toutes, crDate, ftms, ouvrirFtm, glisser.demarrer])
+  }, [modeSelection, selection, historique, crId, toutes, crDate, ftms, ouvrirFtm, glisser.demarrer, sections, filtre.destinataire])
 
   const quitterSelection = () => { setModeSelection(false); setSelection(new Set()) }
 

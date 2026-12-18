@@ -3,7 +3,7 @@
 // Sans navigateur ni base, pour être testée (tests/visite.test.js).
 
 import { infosStatut, estEnRetard, passeFiltre, FILTRE_VIDE } from './crLogique'
-import { estPartieRemarques, groupesDestinataires } from './remarquesLogique'
+import { estPartieRemarques, groupesDestinataires, remarquesInvitees, groupesDuFiltre } from './remarquesLogique'
 
 // Filtres du mode Visite, en gros boutons. « Ouvertes » par défaut : sur le
 // chantier, on passe en revue ce qui reste à lever.
@@ -38,8 +38,19 @@ export function groupesVisite(sections, filtre, dateReference, contexte = null) 
       ...(section.sousSections ?? []).flatMap((ss) => (ss.remarques ?? []).map((r) => ({ ...r, sousSection: ss }))),
       ...(section.directRemarques ?? []).map((r) => ({ ...r, sousSection: null })),
     ].filter((r) => passeFiltre(r, filtre, dateReference))
-    const sousGroupes = contexte && estPartieRemarques(section) ? groupesDestinataires(remarques, contexte) : null
-    return { section, remarques, sousGroupes }
+    if (!contexte || !estPartieRemarques(section)) return { section, remarques, sousGroupes: null }
+    // Une remarque de l'autre partie qui vise aussi un destinataire d'ici
+    // s'affiche aussi ici, sous lui (migration 096)
+    const invitees = remarquesInvitees(sections, section.type_section)
+      .map((r) => ({ ...r, sousSection: null }))
+      .filter((r) => passeFiltre(r, filtre, dateReference))
+    const sousGroupes = groupesDuFiltre(
+      groupesDestinataires([...remarques, ...invitees], contexte, { type: section.type_section }),
+      filtre.destinataire, contexte,
+    )
+    // Chaque remarque comptée une fois, même affichée sous plusieurs groupes
+    const affichees = new Map(sousGroupes.flatMap((g) => g.remarques).map((r) => [r.id, r]))
+    return { section, remarques: [...affichees.values()], sousGroupes }
   }).filter((g) => g.remarques.length > 0)
 }
 

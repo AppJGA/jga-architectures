@@ -285,6 +285,27 @@ création avec reprise de la visite précédente) et `useCompteRendu` (un CR).
   propre statut et son échéance ; toucher une remarque ouvre `PanneauSuite`
   (avec « Clore la remarque d'origine »). Les sections I à V restent des
   sections classiques ; elles sont remplacées par les généralités.
+- **Plusieurs destinataires** (demande de l'agence, 2026-12-18, migration
+  096, `cr_remarques.autres_destinataires` jsonb `[{ cle, libelle }]`,
+  testé dans `remarques-plusieurs-destinataires.test.js`) : **une seule
+  remarque** (même numéro, statut, échéance), affichée sous chacun de ses
+  destinataires. Le principal (`lot_id` / `interlocuteur_id`) la range
+  toujours dans sa partie ; les autres (lots ou équipe, « + Ajouter un
+  destinataire » de `PanneauRemarque`, retirés par ✕ — le principal retiré,
+  le premier des autres le remplace) la placent aussi sous leur groupe, dans
+  l'autre partie s'il le faut (`remarquesInvitees`, copies `_invitee`).
+  `groupesDestinataires(…, { type })` rend une copie par groupe qui porte
+  `_groupe` et `_par` (le destinataire qui l'y a mise) : badge, mention
+  « Aussi pour : … » (`aussiPour`, écran et PDF) et glisser (seul le
+  destinataire du groupe d'où part le geste change, `destinatairesApresDepot`,
+  `champsDepot`). Filtre et version PDF d'un destinataire : la remarque
+  compte s'il est principal ou autre (`aPourDestinataire`), mais ne
+  s'affiche que sous lui (`groupesDuFiltre`, `invitees` de
+  `selectionnerSections`). La reprise recopie la colonne ; le libellé gardé
+  nomme un lot ou une personne supprimés. Pas pour un intervenant
+  extérieur ni pour les propositions de l'IA. Sans la 096 (sonde dans
+  `useCompteRendu`, `plusieursDestinataires` du `CrContexte`), rien ne
+  change à l'écran.
 - **Glisser une remarque vers un autre destinataire** (mode Visite et
   éditeur de bureau, parties VI / VII) : une poignée (⋮⋮, `touch-action:
   none` — le reste de la carte fait toujours défiler la liste au doigt)

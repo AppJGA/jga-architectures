@@ -5,7 +5,8 @@
 // partie est créée si elle manque encore — par la file des opérations, donc
 // aussi hors ligne.
 
-import { PARTIES_REMARQUES, typePourDestinataire } from './remarquesLogique'
+import { PARTIES_REMARQUES, typePourDestinataire, champsDestinataire, champsAutresDestinataires, autresDestinataires } from './remarquesLogique'
+import { destinatairesApresDepot } from './glisserLogique'
 
 /** Identifiant de la section de la partie qui reçoit ce destinataire. */
 export async function sectionDeLaPartie(ops, sections, cle) {
@@ -32,4 +33,19 @@ export async function champsModification(ops, sections, remarque, cle, payload) 
   const type = typePourDestinataire(cle)
   if (!type || actuelle?.type_section === type || actuelle?.type_section === 'intervenants') return payload
   return { ...payload, section_id: await sectionDeLaPartie(ops, sections, cle), sous_section_id: null }
+}
+
+/**
+ * Champs d'un dépôt (remarque glissée sur un autre destinataire) : seul le
+ * destinataire du groupe d'où part le geste change, les autres restent
+ * (migration 096). `plusieurs` : la base a la colonne des autres
+ * destinataires.
+ */
+export async function champsDepot(ops, sections, remarque, cible, contexte, plusieurs) {
+  const { principal, autres } = destinatairesApresDepot(remarque, cible)
+  const payload = {
+    ...champsDestinataire(principal),
+    ...(plusieurs && champsAutresDestinataires(principal, autres, contexte, autresDestinataires(remarque))),
+  }
+  return champsModification(ops, sections, remarque, principal, payload)
 }

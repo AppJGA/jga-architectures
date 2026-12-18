@@ -4,7 +4,7 @@ import { ModaleConfirmation } from '../../../shared/components/ModaleConfirmatio
 import { CATEGORIE_META } from '../../../shared/hooks/useAffaireInterlocuteurs'
 import { STATUTS, FAMILLES_STATUT, STATUT_PAR_DEFAUT, statutNormalise, affichagePresence, infosStatut, peutModifierRemarque, miseEnForme, champsMiseEnForme, COULEUR_SURLIGNE } from './crLogique'
 import { useCr } from './CrContexte'
-import { choixDestinataires, destinataireParDefaut, cleDestinataire, champsDestinataire } from './remarquesLogique'
+import { choixDestinataires, destinataireParDefaut, cleDestinataire, champsDestinataire, autresDestinataires, champsAutresDestinataires } from './remarquesLogique'
 import { echeanceRapide, ajouterDictee, normaliserTexte } from './visiteLogique'
 import { BoutonDictee } from './BoutonDictee'
 import { AnnotationPhoto } from './AnnotationPhoto'
@@ -89,8 +89,9 @@ function MenuStatut({ id, label, valeur, onChange }) {
 // Choix du destinataire : deux menus déroulants, les entreprises (partie VII)
 // et l'équipe (partie VI). Sur un gros chantier, des boutons pour chaque lot et
 // chaque interlocuteur remplissaient tout le panneau. Choisir dans un menu vide
-// l'autre : une remarque n'a qu'un destinataire.
-function ChoixDestinataire({ choix, valeur, onChoisir, facultatif, numeros }) {
+// l'autre : ces deux menus donnent le destinataire principal, qui range la
+// remarque ; les autres s'ajoutent dessous (`autres`, migration 096).
+function ChoixDestinataire({ choix, valeur, onChoisir, facultatif, numeros, autres = null }) {
   const menu = (id, titre, liste, prefixe, vide) => (
     <div style={{ flex: '1 1 240px', minWidth: 0 }}>
       <label htmlFor={id} style={{ display: 'block', fontSize: 12, color: '#9C9591', marginBottom: 6 }}>{titre}</label>
@@ -118,6 +119,54 @@ function ChoixDestinataire({ choix, valeur, onChoisir, facultatif, numeros }) {
           Aucun lot ni interlocuteur dans cette affaire : ajoutez-les (lots, Interlocuteurs) pour adresser les remarques.
         </p>
       )}
+      {autres && <AutresDestinataires {...autres} choix={choix} principal={valeur} />}
+    </div>
+  )
+}
+
+// Autres destinataires (migration 096) : la même remarque s'affiche aussi
+// sous chacun d'eux, dans le CR comme dans le PDF. Un menu pour en ajouter
+// (lots et équipe ensemble), une étiquette avec ✕ par destinataire ajouté.
+function AutresDestinataires({ choix, principal, cles, libelles, onChanger }) {
+  const tous = [
+    ...choix.entreprises.map(c => ({ ...c, groupe: 'entreprises' })),
+    ...choix.equipe.map(c => ({ ...c, groupe: 'equipe', libelle: `${c.libelle} — ${c.detail}` })),
+  ]
+  const libelle = (cle) => tous.find(c => c.cle === cle)?.libelle ?? libelles.get(cle) ?? 'Destinataire supprimé'
+  const disponibles = (groupe) => tous.filter(c => c.groupe === groupe && c.cle !== principal && !cles.includes(c.cle))
+  if (!principal && cles.length === 0) return null
+  return (
+    <div style={{ marginTop: 12 }}>
+      {cles.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+          {cles.map(cle => (
+            <span key={cle} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '0 4px 0 10px', minHeight: 36, background: 'rgba(42,138,78,0.10)', color: '#1F1B17', border: '1px solid rgba(42,138,78,0.4)', borderRadius: 3, fontSize: 14 }}>
+              {libelle(cle)}
+              <button type="button" aria-label={`Retirer ${libelle(cle)}`} onClick={() => onChanger(cles.filter(c => c !== cle))} data-compact
+                style={{ width: 32, height: 32, minHeight: 32, minWidth: 32, border: 'none', background: 'none', cursor: 'pointer', color: '#5E5854', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <X size={16} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {(disponibles('entreprises').length > 0 || disponibles('equipe').length > 0) && (
+        <select aria-label="Ajouter un destinataire" value=""
+          onChange={e => { if (e.target.value) onChanger([...cles, e.target.value]) }}
+          style={{ ...CHAMP, cursor: 'pointer', color: '#2A8A4E', fontWeight: 600, borderStyle: 'dashed', borderColor: 'rgba(42,138,78,0.6)' }}>
+          <option value="">+ Ajouter un destinataire</option>
+          {disponibles('entreprises').length > 0 && (
+            <optgroup label="Entreprises">
+              {disponibles('entreprises').map(c => <option key={c.cle} value={c.cle}>{c.libelle}</option>)}
+            </optgroup>
+          )}
+          {disponibles('equipe').length > 0 && (
+            <optgroup label="Équipe MOE / MOA">
+              {disponibles('equipe').map(c => <option key={c.cle} value={c.cle}>{c.libelle}</option>)}
+            </optgroup>
+          )}
+        </select>
+      )}
     </div>
   )
 }
@@ -142,7 +191,19 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
     ? cleDestinataire(remarque)
     : destinataireInitial ?? destinataireParDefaut(lireMemoire(cleMemoire), choix)))
   // Mise en forme de toute la remarque (migration 056 ; sans elle, gras seul)
-  const { miseEnForme: formeDisponible } = useCr()
+  const { miseEnForme: formeDisponible, plusieursDestinataires } = useCr()
+  // Autres destinataires (migration 096) : pas pour un intervenant extérieur,
+  // dont les observations restent dans leur section
+  const avecAutres = plusieursDestinataires && !contributeur
+  const precedents = modification ? autresDestinataires(remarque) : []
+  const [autres, setAutres] = useState(() => precedents.map(a => a.cle))
+  // Le principal retiré : le premier des autres prend sa place ; choisi parmi
+  // les autres, il n'y figure plus
+  const choisirPrincipal = (cle) => {
+    if (!cle && autres.length > 0) { setDestinataire(autres[0]); setAutres(autres.slice(1)); return }
+    setDestinataire(cle)
+    setAutres(a => a.filter(c => c !== cle))
+  }
   const [forme, setForme] = useState(() => miseEnForme(remarque))
   const [photos, setPhotos] = useState([]) // { compression, url }
   const [annotation, setAnnotation] = useState(null)
@@ -173,6 +234,7 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
         date_echeance: echeance || null, ...champsMiseEnForme(forme, formeDisponible),
         ...(zones.length > 0 && { zone_id: zoneId || null }),
         ...champsDestinataire(destinataire),
+        ...(avecAutres && champsAutresDestinataires(destinataire, autres, { lots, interlocuteurs }, precedents)),
       }
       if (!modification) {
         payload.date_note = cr.date_reunion
@@ -246,7 +308,8 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
         </div>
       </div>
 
-      <ChoixDestinataire choix={choix} valeur={destinataire} onChoisir={setDestinataire} facultatif={!destinataireRequis} numeros={numeros} />
+      <ChoixDestinataire choix={choix} valeur={destinataire} onChoisir={choisirPrincipal} facultatif={!destinataireRequis} numeros={numeros}
+        autres={avecAutres ? { cles: autres, libelles: new Map(precedents.map(a => [a.cle, a.libelle])), onChanger: setAutres } : null} />
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         <MenuStatut id="visite-statut" label="Statut" valeur={statut} onChange={setStatut} />

@@ -5,7 +5,7 @@
 // déjà prêtes (data URL JPEG) ; testée par tests/rapport.test.js.
 
 import { infosStatut, estEnRetard, affichagePresence, grouperParZone, libelleZone, auteurExterieur, miseEnForme, COULEUR_SURLIGNE } from './crLogique'
-import { estPartieRemarques, groupesDestinataires, libelleLot } from './remarquesLogique'
+import { estPartieRemarques, groupesDestinataires, libelleLot, autresDestinataires, aPourDestinataire, destinatairesPlaces, remarquesInvitees, cleGroupe, aussiPour, champsDestinataire } from './remarquesLogique'
 import { normaliserGeneralites } from './generalitesLogique'
 import { estConvoqueAbsent, convocationDe, libelleConvoquesAbsents } from './convocationLogique'
 
@@ -39,7 +39,7 @@ export function reglagesEffectifs(reglages) {
 }
 
 function sansDestinataire(r) {
-  return !r.lot_id && !r.interlocuteur_id && !r.copie_destinataire
+  return !r.lot_id && !r.interlocuteur_id && !r.copie_destinataire && autresDestinataires(r).length === 0
 }
 
 /**
@@ -50,30 +50,42 @@ function sansDestinataire(r) {
 export function selectionnerSections(sections, reglages) {
   const r = reglagesEffectifs(reglages)
   const filtre = !!r.destinataire || r.closes === 'masquer'
-  const garde = (rem) => {
+  // Parties VI / VII : la remarque compte pour les destinataires sous
+  // lesquels elle est placée dans cette partie (migration 096) — la version
+  // d'un lot la prend là où le lot apparaît, pas sous un autre destinataire
+  const garde = (rem, section) => {
     if (r.closes === 'masquer' && infosStatut(rem).clos) return false
     if (!r.destinataire) return true
     if (sansDestinataire(rem)) return r.inclureGenerales
-    if (r.destinataire.startsWith('lot:')) return rem.lot_id === r.destinataire.slice(4)
-    if (r.destinataire.startsWith('interlo:')) return rem.interlocuteur_id === r.destinataire.slice(8)
+    if (r.destinataire.startsWith('lot:') || r.destinataire.startsWith('interlo:')) {
+      return estPartieRemarques(section)
+        ? destinatairesPlaces(rem, section.type_section).includes(r.destinataire)
+        : aPourDestinataire(rem, r.destinataire)
+    }
     return true
   }
   return (sections ?? [])
     .map((s) => ({
       ...s,
       sousSections: (s.sousSections ?? [])
-        .map((ss) => ({ ...ss, remarques: (ss.remarques ?? []).filter(garde) }))
+        .map((ss) => ({ ...ss, remarques: (ss.remarques ?? []).filter((rem) => garde(rem, s)) }))
         .filter((ss) => !filtre || ss.remarques.length > 0),
-      directRemarques: (s.directRemarques ?? []).filter(garde),
+      directRemarques: (s.directRemarques ?? []).filter((rem) => garde(rem, s)),
+      // Remarques de l'autre partie qui visent aussi un destinataire d'ici
+      invitees: remarquesInvitees(sections ?? [], s.type_section).filter((rem) => garde(rem, s)),
     }))
-    .filter((s) => !filtre || s.sousSections.length > 0 || s.directRemarques.length > 0)
+    .filter((s) => !filtre || s.sousSections.length > 0 || s.directRemarques.length > 0 || s.invitees.length > 0)
 }
 
+/** Remarques du rapport, chacune une fois (une invitée peut avoir quitté sa partie). */
 export function remarquesDesSections(sections) {
-  return (sections ?? []).flatMap((s) => [
+  const parId = new Map()
+  for (const rem of (sections ?? []).flatMap((s) => [
     ...(s.sousSections ?? []).flatMap((ss) => ss.remarques ?? []),
     ...(s.directRemarques ?? []),
-  ])
+    ...(s.invitees ?? []),
+  ])) if (!parId.has(rem.id)) parId.set(rem.id, rem)
+  return [...parId.values()]
 }
 
 // « CR05 – Groupe scolaire – 2026-09-15 – Lot 2 Gros œuvre.pdf »
@@ -101,7 +113,9 @@ export function jour(d, options = { day: '2-digit', month: '2-digit', year: 'num
   return d ? new Date(`${d}T00:00:00`).toLocaleDateString('fr-FR', options) : ''
 }
 
-function destinataireDe(rem, lots, interlocuteurs) {
+function destinataireDe(remarque, lots, interlocuteurs) {
+  // Sous un groupe, le destinataire qui l'y a placée (migration 096)
+  const rem = remarque._par ? { ...remarque, ...champsDestinataire(remarque._par) } : remarque
   if (rem.lot_id) {
     const l = (lots ?? []).find((x) => x.id === rem.lot_id)
     if (l) return libelleLot(l)
@@ -143,6 +157,13 @@ export function lignePhotos(photos, taille) {
   return lignes
 }
 
+// Une remarque à plusieurs destinataires rappelle sous son texte les autres
+// groupes où elle figure (migration 096)
+function avecAussiPour(description, titres) {
+  if (titres.length === 0) return description
+  return { stack: [description, { text: `Aussi pour : ${titres.join(', ')}`, fontSize: 7, italics: true, color: COULEUR.gris, margin: [0, 2, 0, 0] }] }
+}
+
 function lignesRemarque(rem, contexte) {
   const { lots, interlocuteurs, dateReference, images, reglages, profils } = contexte
   const statut = infosStatut(rem)
@@ -164,7 +185,7 @@ function lignesRemarque(rem, contexte) {
     },
     // Mise en forme choisie pour toute la remarque (migration 056) ; une
     // remarque close reste grise et barrée, sans surlignage
-    {
+    avecAussiPour({
       // Une proposition de l'IA pas encore validée ne figure que dans l'aperçu
       // d'un brouillon (la base refuse l'émission) : elle y est signalée
       text: rem.a_valider ? [rem.description, { text: '  (proposée, à valider)', italics: true, color: '#2F6FB5', bold: false }] : rem.description,
@@ -173,7 +194,7 @@ function lignesRemarque(rem, contexte) {
       bold: miseEnForme(rem).gras,
       italics: miseEnForme(rem).italique,
       ...(miseEnForme(rem).surligne && !statut.clos && { background: COULEUR_SURLIGNE }),
-    },
+    }, aussiPour(rem, { lots, interlocuteurs })),
     {
       stack: rem.date_echeance
         ? [
@@ -291,10 +312,14 @@ export function definitionPdf({ cr, affaire, sections, presences, convocations =
   // Regroupement par zone : la structure en sections laisse place aux zones du
   // planning, le titre de section restant rappelé sur chaque remarque.
   const contenuZones = () => {
-    const avecSection = (sections ?? []).flatMap((s) => [
+    const toutes = (sections ?? []).flatMap((s) => [
       ...(s.sousSections ?? []).flatMap((ss) => (ss.remarques ?? []).map((r) => ({ ...r, _section: `${s.numero_romain} · ${ss.code}` }))),
       ...(s.directRemarques ?? []).map((r) => ({ ...r, _section: s.numero_romain })),
+      // Une invitée seulement si sa partie l'a écartée (version d'un destinataire)
+      ...(s.invitees ?? []).map((r) => ({ ...r, _section: s.numero_romain })),
     ])
+    const vues = new Set()
+    const avecSection = toutes.filter((r) => !vues.has(r.id) && vues.add(r.id))
     return grouperParZone(avecSection, zones).map((g) => ({
       stack: [
         {
@@ -310,9 +335,14 @@ export function definitionPdf({ cr, affaire, sections, presences, convocations =
   // Parties VI et VII : un intertitre par destinataire (lot, rôle), comme les
   // sous-sections des autres parties
   const contenuPartie = (s) => {
-    const remarques = [...(s.directRemarques ?? []), ...(s.sousSections ?? []).flatMap((ss) => ss.remarques ?? [])]
+    const remarques = [...(s.directRemarques ?? []), ...(s.sousSections ?? []).flatMap((ss) => ss.remarques ?? []), ...(s.invitees ?? remarquesInvitees(sections ?? [], s.type_section))]
     if (remarques.length === 0) return [tableauRemarques([], contexte)]
-    return groupesDestinataires(remarques, { lots, interlocuteurs }).flatMap((g) => [
+    // Une remarque à plusieurs destinataires sous chacun d'eux ; dans la
+    // version d'un destinataire, sous lui seul (« À attribuer » gardé)
+    const groupes = groupesDestinataires(remarques, { lots, interlocuteurs }, { type: s.type_section })
+    const cleVersion = reglages.destinataire ? cleGroupe(reglages.destinataire, { lots, interlocuteurs }) : null
+    const affiches = reglages.destinataire ? groupes.filter((g) => g.cle === 'aucun' || g.cle === cleVersion) : groupes
+    return affiches.flatMap((g) => [
       { text: g.titre, bold: true, fontSize: 9.5, margin: [2, 2, 0, 4] },
       tableauRemarques(g.cle.startsWith('lot:') ? g.remarques.map((r) => ({ ...r, _sousSonLot: true })) : g.remarques, contexte),
     ])

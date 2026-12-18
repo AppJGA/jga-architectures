@@ -2,6 +2,8 @@
 //
 // Sans accès à la base ni à l'écran, pour être testée (tests/comptes-rendus.test.js).
 
+import { aPourDestinataire } from './remarquesLogique'
+
 // Date du jour au format 'YYYY-MM-DD', dans le fuseau de l'utilisateur.
 // `toISOString()` donnait la date en temps universel : une visite créée entre
 // minuit et 2 h du matin en France prenait la date de la veille.
@@ -192,6 +194,8 @@ export function preparerReprise({ sections = [], sousSections = [], remarques = 
         // Le libellé d'un lot ou d'un interlocuteur supprimé depuis ; absent
         // tant que la migration 037 n'est pas passée
         ...(r.copie_destinataire !== undefined && { copie_destinataire: r.copie_destinataire }),
+        // Les autres destinataires suivent la remarque (migration 096)
+        ...(r.autres_destinataires !== undefined && { autres_destinataires: r.autres_destinataires ?? [] }),
         // Zone du planning (migration 047) : absente avant, comme le destinataire
         ...(r.zone_id !== undefined && { zone_id: r.zone_id ?? null }),
         date_note: r.date_note ?? null, pour: r.pour ?? null, description: r.description,
@@ -404,8 +408,8 @@ export function passeFiltre(r, filtre, dateReference) {
   if (filtre.familles.length > 0 && !filtre.familles.includes(infosStatut(r).famille)) return false
   const d = filtre.destinataire
   if (d === 'aucun' && (r.lot_id || r.interlocuteur_id || r.copie_destinataire)) return false
-  if (d.startsWith('lot:') && r.lot_id !== d.slice(4)) return false
-  if (d.startsWith('interlo:') && r.interlocuteur_id !== d.slice(8)) return false
+  // Principal ou l'un des autres destinataires (migration 096)
+  if ((d.startsWith('lot:') || d.startsWith('interlo:')) && !aPourDestinataire(r, d)) return false
   const z = filtre.zone ?? ''
   if (z === 'sans-zone' && (r.zone_id || r.copie_zone)) return false
   if (z && z !== 'sans-zone' && r.zone_id !== z) return false

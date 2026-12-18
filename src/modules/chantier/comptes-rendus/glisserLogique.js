@@ -4,7 +4,7 @@
 // (lots, puis personnes de l'équipe) : on lâche la remarque sur le bon. Ce
 // qui se calcule sans écran vit ici (tests/glisser.test.js).
 
-import { libelleLot, libelleRole, nomInterlocuteur } from './remarquesLogique'
+import { libelleLot, libelleRole, nomInterlocuteur, cleDestinataire, destinatairesDe } from './remarquesLogique'
 
 /** Les cibles de la bande : lots par numéro, puis personnes dans l'ordre de l'équipe. */
 export function ciblesDeDepot({ lots = [], interlocuteurs = [] } = {}) {
@@ -18,11 +18,31 @@ export function ciblesDeDepot({ lots = [], interlocuteurs = [] } = {}) {
   }
 }
 
-/** Destinataire actuel d'une remarque, sous la même forme que les cibles. */
+/**
+ * Destinataire d'où part le geste, sous la même forme que les cibles : celui
+ * du groupe où la remarque a été saisie (`_par`, migration 096), sinon son
+ * destinataire principal.
+ */
 export function destinataireDe(rem) {
-  if (rem?.lot_id) return `lot:${rem.lot_id}`
-  if (rem?.interlocuteur_id) return `interlo:${rem.interlocuteur_id}`
-  return null
+  if (rem?._par) return rem._par
+  return cleDestinataire(rem) || null
+}
+
+/**
+ * Destinataires après le dépôt : celui d'où part le geste est remplacé par la
+ * cible, les autres restent. Une cible déjà destinataire absorbe la source.
+ * Sans destinataire de départ, la cible devient le principal.
+ *
+ * @returns { principal, autres } (clés)
+ */
+export function destinatairesApresDepot(rem, cible) {
+  const source = destinataireDe(rem)
+  const avant = destinatairesDe(rem)
+  const remplaces = source && avant.includes(source)
+    ? avant.map((c) => (c === source ? cible : c))
+    : [cible, ...avant]
+  const liste = [...new Set(remplaces)]
+  return { principal: liste[0], autres: liste.slice(1) }
 }
 
 /**

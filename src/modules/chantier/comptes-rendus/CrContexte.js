@@ -18,6 +18,8 @@ export const CrContexte = createContext({
   signalerErreur: () => {},
   // Gras, italique, surligné (migration 056) ; sans, seul le gras existe
   miseEnForme: false,
+  // Autres destinataires d'une remarque (migration 096)
+  plusieursDestinataires: false,
 })
 
 export function useCr() {

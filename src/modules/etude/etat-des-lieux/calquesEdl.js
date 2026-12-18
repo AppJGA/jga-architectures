@@ -26,7 +26,7 @@ export const CALQUES = [
     ],
   },
   { code: 'chauffage', nom: 'EDL-Chauffage', libelle: 'Chauffage', types: [t('radiateur', 'Radiateur'), t('chaudiere', 'Chaudière'), t('thermostat', 'Thermostat')] },
-  { code: 'ventilation', nom: 'EDL-Ventilation', libelle: 'Ventilation', types: [t('bouche-vmc', 'Bouche de VMC'), t('grille', 'Grille'), t('conduit', 'Conduit')] },
+  { code: 'ventilation', nom: 'EDL-Ventilation', libelle: 'Ventilation', types: [t('bouche-vmc', 'Bouche de VMC'), t('entree-air', 'Entrée d’air'), t('grille', 'Grille'), t('conduit', 'Conduit')] },
   { code: 'menuiseries', nom: 'EDL-Menuiseries', libelle: 'Menuiseries', types: [t('fenetre', 'Fenêtre'), t('porte', 'Porte'), t('placard', 'Placard')] },
   { code: 'occultations', nom: 'EDL-Occultations', libelle: 'Occultations', types: [t('volet', 'Volet'), t('store', 'Store')] },
   // Les cotes dictées accompagnent un élément : pas de point à elles

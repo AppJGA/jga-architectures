@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2096 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2097 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -1251,7 +1251,8 @@ lot 1 : `docs/superpowers/plans/2026-11-17-etat-des-lieux-lot1-preparer.md`.
     Types ajoutés le 2026-11-19 (`calquesEdl.js`, seule liste : consignes de
     Claude et barre de la visite suivent) : `rj45`, `applique`, `dalle`,
     `reglette`, `goulotte`, `baie-brassage` ; le détecteur de fumée devient
-    un rond noir à point central. **Convention : le dos d'un symbole (côté
+    un rond noir à point central. `entree-air` (ventilation, murale : fente
+    contre le mur, flèche vers la pièce) ajouté le 2026-12-18. **Convention : le dos d'un symbole (côté
     mur) est en −y local** ; `orientationElement` tourne un type de
     `TYPES_MURAUX` à moins de 0,8 m d'un côté de sa pièce contre ce côté
     (+y vers l'intérieur), sinon comme la pièce (`orientationPiece`) — DXF,

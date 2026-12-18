@@ -229,6 +229,13 @@ export const SYMBOLES = {
     ligne([0, -0.075], [0, 0.075]),
     polyligne([[-0.04, 0.035], [0, 0.075], [0.04, 0.035]]),
   ]),
+  // Entrée d'air : fente posée contre le mur (−y, souvent sur la menuiserie)
+  // et flèche de l'air qui entre dans la pièce (+y)
+  'entree-air': fixe([
+    rect(-0.14, -0.06, 0.14, -0.02),
+    ligne([0, -0.02], [0, 0.12]),
+    polyligne([[-0.045, 0.075], [0, 0.12], [0.045, 0.075]]),
+  ]),
   grille: fixe([
     rect(-0.15, -0.05, 0.15, 0.05),
     ...[-0.10, -0.05, 0, 0.05, 0.10].map((x) => ligne([x, -0.05], [x, 0.05])),
@@ -431,7 +438,7 @@ export function orientationPiece(contour) {
 export const TYPES_MURAUX = new Set([
   'interrupteur', 'prise', 'rj45', 'applique', 'goulotte', 'tableau-electrique', 'baie-brassage',
   'radiateur', 'thermostat', 'lavabo', 'evier', 'wc', 'ballon-eau-chaude', 'chaudiere', 'grille',
-  'compteur-eau', 'compteur-gaz', 'compteur-electricite', 'extincteur', 'eclairage-secours',
+  'entree-air', 'compteur-eau', 'compteur-gaz', 'compteur-electricite', 'extincteur', 'eclairage-secours',
 ])
 
 // Au-delà, le point n'est plus « contre » un mur : le symbole suit la pièce

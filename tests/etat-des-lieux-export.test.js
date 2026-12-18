@@ -141,6 +141,17 @@ describe('symboles usuels : types de la légende de l’agence', () => {
     for (const q of goulotte) proche(Math.abs(q.ligne[1][0] - q.ligne[0][0]), 0.9)
     assert.ok(SYMBOLES['baie-brassage'].primitives.filter((q) => q.ligne).length >= 3, 'baie hachurée')
   })
+
+  test('entrée d’air : ventilation, murale, fente au mur et flèche vers la pièce', () => {
+    assert.equal(calqueDe('entree-air').code, 'ventilation')
+    assert.equal(libelle('entree-air'), 'Entrée d’air')
+    assert.ok(TYPES_MURAUX.has('entree-air'))
+    const p = SYMBOLES['entree-air'].primitives
+    const fente = p.find((q) => q.polyligne && q.ferme)
+    assert.ok(fente.polyligne.every(([, y]) => y < 0), 'fente côté mur')
+    const pointe = p.find((q) => q.polyligne && !q.ferme).polyligne[1]
+    assert.ok(pointe[1] > 0.1, 'flèche vers l’intérieur')
+  })
 })
 
 describe('symboles usuels : contre le mur (dos en −y local)', () => {

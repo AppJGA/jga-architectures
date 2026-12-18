@@ -45,7 +45,7 @@ export const AIDE_MEMOIRE = [
     rubriques: [
       { cle: 'electricite', libelle: 'Électricité', aide: 'interrupteurs, prises (combien), RJ45, luminaires, tableau', calques: ['electricite'] },
       { cle: 'plomberie', libelle: 'Plomberie', aide: 'appareils, arrivées et évacuations', calques: ['plomberie'] },
-      { cle: 'chauffage', libelle: 'Chauffage, ventilation', aide: 'radiateurs (dimensions), thermostat, bouches VMC', calques: ['chauffage', 'ventilation'] },
+      { cle: 'chauffage', libelle: 'Chauffage, ventilation', aide: 'radiateurs (dimensions), thermostat, bouches VMC, entrées d’air', calques: ['chauffage', 'ventilation'] },
       { cle: 'securite', libelle: 'Sécurité', aide: 'détecteur de fumée, BAES, extincteur', calques: ['securite', 'compteurs'] },
     ],
   },

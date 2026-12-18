@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2065 tests node --test (plannings, ligne d'avancement, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2066 tests node --test (plannings, ligne d'avancement, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -2378,8 +2378,11 @@ ligne », plus haut).
   `planning-ligne-avancement-<affaire>`, éteint par défaut) et case de la
   fenêtre d'export. Trait rouge `#D62828`, 3 px, en tirets, sur un liseré
   blanc, d'un seul tenant, à la **date du jour** : sur chaque ligne de tâche
-  pointée, il part du haut de la ligne vers l'endroit atteint (au milieu de
-  la ligne) et revient au bas (`sommetsLigneAvancement`). L'endroit atteint
+  pointée, il arrive au coin haut de la partie foncée, descend à la
+  verticale le long de son bord jusqu'au coin bas, puis va directement à la
+  ligne suivante (demande de l'agence : pas de pointes) ; une ligne non
+  pointée (titre, tâche sans pointe) le fait passer par la date du jour à
+  mi-hauteur (`sommetsLigneAvancement`, qui reçoit toutes les lignes). L'endroit atteint
   se compte en **jours ouvrés** (`pointAvancement` : 40 % de 10 jours = début
   du 5ᵉ jour ouvré) ; pas de pointe pour une tâche à 0 % prévue plus tard ni
   pour une tâche à 100 % prévue finie (`pointageTache`). **La partie foncée

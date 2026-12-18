@@ -63,25 +63,38 @@ export function pointAvancement(tache, periodes = []) {
 }
 
 /**
- * Sommets de la ligne, du haut au bas du planning. Elle descend sur `xJour`
- * et, sur chaque ligne qui a une pointe, part du haut de la ligne vers le
- * point pointé (au milieu de la ligne) puis revient au bas de la ligne : une
- * seule ligne d'un seul tenant, droite là où rien n'est pointé.
+ * Sommets de la ligne, du haut au bas du planning, d'une seule traite. Sur
+ * une ligne de tâche pointée, elle arrive au coin haut de la partie foncée,
+ * descend à la verticale le long de son bord jusqu'au coin bas, puis repart
+ * vers la ligne suivante ; sur une autre ligne (titre de lot ou de zone,
+ * tâche sans pointe), elle passe par la date du jour à mi-hauteur. Pas de
+ * retour à la date du jour entre deux tâches pointées : le dessin reste doux.
  *
  * Écrite sans import ni syntaxe récente : le PDF la recopie dans sa page
  * (`toString`) pour tracer la ligne une fois le tableau mesuré.
  *
- * @param pointes [{ x, haut, bas }] — une par ligne pointée, en pixels
+ * @param lignes [{ haut, bas, x, hautBarre, basBarre }] — toutes les lignes
+ *   du planning, en pixels ; `x` nul (ou absent) quand la ligne n'est pas
+ *   pointée
  * @returns [[x, y], …]
  */
-export function sommetsLigneAvancement(xJour, haut, bas, pointes) {
-  var tri = pointes.slice().sort(function (a, b) { return a.haut - b.haut })
-  var sommets = [[xJour, haut]]
+export function sommetsLigneAvancement(xJour, haut, bas, lignes) {
+  var tri = lignes.slice().sort(function (a, b) { return a.haut - b.haut })
+  var bruts = [[xJour, haut]]
   for (var i = 0; i < tri.length; i++) {
-    var p = tri[i]
-    if (Math.abs(p.x - xJour) < 0.5) continue
-    sommets.push([xJour, p.haut], [p.x, (p.haut + p.bas) / 2], [xJour, p.bas])
+    var l = tri[i]
+    if (l.x == null) bruts.push([xJour, (l.haut + l.bas) / 2])
+    else bruts.push([l.x, l.hautBarre], [l.x, l.basBarre])
   }
-  sommets.push([xJour, bas])
+  bruts.push([xJour, bas])
+  // Un sommet au milieu d'un trait vertical ne sert à rien
+  var sommets = [bruts[0]]
+  for (var k = 1; k < bruts.length - 1; k++) {
+    var avant = sommets[sommets.length - 1]
+    var apres = bruts[k + 1]
+    if (Math.abs(avant[0] - bruts[k][0]) < 0.5 && Math.abs(apres[0] - bruts[k][0]) < 0.5) continue
+    sommets.push(bruts[k])
+  }
+  sommets.push(bruts[bruts.length - 1])
   return sommets
 }

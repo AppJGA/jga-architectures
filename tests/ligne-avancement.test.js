@@ -82,29 +82,31 @@ describe('pointageTache', () => {
 })
 
 describe('sommetsLigneAvancement', () => {
+  // Lignes de 30 px, barres à 5 px du haut et du bas
+  const ligne = (n, x = null) => ({ haut: n * 30, bas: n * 30 + 30, x, hautBarre: n * 30 + 5, basBarre: n * 30 + 25 })
+
   test('sans pointe : un trait droit du haut au bas', () => {
-    assert.deepEqual(sommetsLigneAvancement(100, 0, 300, []), [[100, 0], [100, 300]])
+    assert.deepEqual(sommetsLigneAvancement(100, 0, 90, [ligne(0), ligne(1), ligne(2)]), [[100, 0], [100, 90]])
   })
 
-  test('chaque pointe part du haut de sa ligne et revient à son bas', () => {
-    const sommets = sommetsLigneAvancement(100, 0, 300, [
-      { x: 160, haut: 120, bas: 150 },
-      { x: 40, haut: 30, bas: 60 },
+  test('une tâche pointée : coin haut, bord vertical, coin bas', () => {
+    assert.deepEqual(sommetsLigneAvancement(100, 0, 90, [ligne(0), ligne(1, 40), ligne(2)]), [
+      [100, 0], [100, 15], [40, 35], [40, 55], [100, 75], [100, 90],
     ])
-    assert.deepEqual(sommets, [
-      [100, 0],
-      [100, 30], [40, 45], [100, 60],
-      [100, 120], [160, 135], [100, 150],
-      [100, 300],
+  })
+
+  test('deux tâches pointées qui se suivent : pas de retour à la date du jour', () => {
+    assert.deepEqual(sommetsLigneAvancement(100, 0, 60, [ligne(1, 160), ligne(0, 40)]), [
+      [100, 0], [40, 5], [40, 25], [160, 35], [160, 55], [100, 60],
     ])
   })
 
   test('une pointe sur la date du jour ne fait pas de détour', () => {
-    assert.deepEqual(sommetsLigneAvancement(100, 0, 90, [{ x: 100.2, haut: 30, bas: 60 }]), [[100, 0], [100, 90]])
+    assert.deepEqual(sommetsLigneAvancement(100, 0, 60, [ligne(0, 100.2), ligne(1)]), [[100, 0], [100, 60]])
   })
 
   test('recopiable dans la page du PDF : aucune dépendance extérieure', () => {
     const copie = new Function(`return ${sommetsLigneAvancement.toString()}`)()
-    assert.deepEqual(copie(10, 0, 50, [{ x: 30, haut: 10, bas: 20 }]), [[10, 0], [10, 10], [30, 15], [10, 20], [10, 50]])
+    assert.deepEqual(copie(10, 0, 30, [ligne(0, 30)]), [[10, 0], [30, 5], [30, 25], [10, 30]])
   })
 })

@@ -1321,17 +1321,28 @@ export function GanttTimeline({
   const sommetsAvancement = useMemo(() => {
     if (!ligneAvancement || resume || todayOffset == null) return null
     const today = new Date(); today.setHours(0, 0, 0, 0)
-    const pointes = []
+    const xParLigne = new Map()
     tasks.forEach((t) => {
       const idx = rowIndexMap[rowKey('task', t.id)]
       if (idx == null) return
       const p = pointageTache(tacheAffichee(t), today, periodes)
-      if (!p) return
-      const haut = rowY(idx)
-      pointes.push({ x: xInstant(p.date, p.fraction, geo), haut, bas: haut + rowHeight })
+      if (p) xParLigne.set(idx, xInstant(p.date, p.fraction, geo))
     })
-    return sommetsLigneAvancement(todayOffset, 0, totalBodyHeight, pointes)
-  }, [ligneAvancement, resume, todayOffset, tasks, rowIndexMap, tacheAffichee, periodes, geo, rowY, rowHeight, totalBodyHeight])
+    const nombre = rows ? rows.length : totalBodyRowsLot
+    const lignes = []
+    for (let idx = 0; idx < nombre; idx++) {
+      const haut = rowY(idx)
+      const hauteur = rows?.[idx]?.type === 'header-zone' ? HEADER_HEIGHT : rowHeight
+      // Barre : sous le liseré haut de 2 px de la ligne (TaskBarRow), à
+      // BAR_PAD du haut et du bas
+      lignes.push({
+        haut, bas: haut + hauteur, x: xParLigne.get(idx) ?? null,
+        hautBarre: haut + 2 + BAR_PAD, basBarre: haut + hauteur - BAR_PAD,
+      })
+    }
+    return sommetsLigneAvancement(todayOffset, 0, totalBodyHeight, lignes)
+  }, [ligneAvancement, resume, todayOffset, tasks, rowIndexMap, tacheAffichee, periodes, geo, rows,
+    totalBodyRowsLot, rowY, rowHeight, BAR_PAD, totalBodyHeight])
 
   // Un jalon de fin de barre se dessine au bord droit de son jour, là où la
   // barre s'arrête ; les autres au bord gauche, comme jusqu'ici

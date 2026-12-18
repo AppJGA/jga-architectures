@@ -842,7 +842,7 @@ ${pied ? `<div class="texte-pied">${pied}</div>` : ''}
   </div>
   ${avecLigneAvancement ? `<div class="leg-item">
     <svg width="10mm" height="4mm" viewBox="0 0 38 16" style="overflow:visible">
-      <polyline points="6,0 6,4 26,8 6,12 6,16" fill="none" stroke="${COULEUR_LIGNE_AVANCEMENT}" stroke-width="2.5" stroke-dasharray="5 3" stroke-linejoin="round" />
+      <polyline points="6,0 22,4 22,12 6,16" fill="none" stroke="${COULEUR_LIGNE_AVANCEMENT}" stroke-width="2.5" stroke-dasharray="5 3" stroke-linejoin="round" />
     </svg>
     Ligne d’avancement au ${aujourdhui.toLocaleDateString('fr-FR')} (à gauche : retard, à droite : avance)
   </div>` : ''}
@@ -967,17 +967,25 @@ function dessinerLigneAvancement(blocs) {
     var tableRect = b.table.getBoundingClientRect();
     var largeur = tableRect.width;
     var haut = b.table.tHead ? b.table.tHead.offsetHeight : 0;
-    var pointes = [];
-    var lignes = b.table.querySelectorAll('tbody tr[data-pointage]');
-    for (var i = 0; i < lignes.length; i++) {
-      var r = lignes[i].getBoundingClientRect();
-      pointes.push({
-        x: parseFloat(lignes[i].getAttribute('data-pointage')) / 100 * largeur,
-        haut: r.top - tableRect.top,
-        bas: r.bottom - tableRect.top,
-      });
+    // Toutes les lignes : une ligne pointée mène la ligne au bord de sa
+    // partie foncée, entre le haut et le bas de sa barre ; les autres la
+    // font passer par la date du jour
+    var lignes = [];
+    var trs = b.table.tBodies[0] ? b.table.tBodies[0].rows : [];
+    for (var i = 0; i < trs.length; i++) {
+      var r = trs[i].getBoundingClientRect();
+      var ligne = { haut: r.top - tableRect.top, bas: r.bottom - tableRect.top, x: null };
+      var attribut = trs[i].getAttribute('data-pointage');
+      if (attribut !== null) {
+        var barre = trs[i].querySelector('[data-type="task"]');
+        var rb = barre ? barre.getBoundingClientRect() : r;
+        ligne.x = parseFloat(attribut) / 100 * largeur;
+        ligne.hautBarre = rb.top - tableRect.top;
+        ligne.basBarre = rb.bottom - tableRect.top;
+      }
+      lignes.push(ligne);
     }
-    var sommets = sommetsLigneAvancement(pct / 100 * largeur, haut, b.table.offsetHeight, pointes);
+    var sommets = sommetsLigneAvancement(pct / 100 * largeur, haut, b.table.offsetHeight, lignes);
     var points = sommets.map(function (s) { return s[0] + ',' + s[1]; }).join(' ');
     // Liseré blanc : la ligne ressort sur une barre de même teinte
     var lisere = document.createElementNS(NS, 'polyline');
@@ -988,14 +996,14 @@ function dessinerLigneAvancement(blocs) {
     lisere.setAttribute('stroke-width', '${EPAISSEUR_LIGNE_AVANCEMENT + 2}');
     lisere.setAttribute('stroke-linejoin', 'round');
     svg.appendChild(lisere);
-    var ligne = document.createElementNS(NS, 'polyline');
-    ligne.setAttribute('points', points);
-    ligne.setAttribute('fill', 'none');
-    ligne.setAttribute('stroke', '${COULEUR_LIGNE_AVANCEMENT}');
-    ligne.setAttribute('stroke-width', '${EPAISSEUR_LIGNE_AVANCEMENT}');
-    ligne.setAttribute('stroke-dasharray', '${TIRETS_LIGNE_AVANCEMENT}');
-    ligne.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(ligne);
+    var trait = document.createElementNS(NS, 'polyline');
+    trait.setAttribute('points', points);
+    trait.setAttribute('fill', 'none');
+    trait.setAttribute('stroke', '${COULEUR_LIGNE_AVANCEMENT}');
+    trait.setAttribute('stroke-width', '${EPAISSEUR_LIGNE_AVANCEMENT}');
+    trait.setAttribute('stroke-dasharray', '${TIRETS_LIGNE_AVANCEMENT}');
+    trait.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(trait);
   });
 }
 function dessinerTraces(blocs) {

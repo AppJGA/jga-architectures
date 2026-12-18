@@ -14,6 +14,7 @@ import { proposerRemarques } from './enregistrement/propositions'
 import { BandeauPropositions } from './enregistrement/Proposition'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { useRetourPage } from '../../../core/layout/retourContexte'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { useConvocationsPrecedentes } from './useConvocationsPrecedentes'
 import { useCompteRendu } from '../../../shared/hooks/useCompteRendu'
 import { useAuth } from '../../../core/auth/useAuth'
@@ -817,6 +818,26 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
     }
     setConfirmation(null)
   }
+
+  // Recherche du bandeau : la liste des visites a ouvert ce CR, la page
+  // demandée (`vue`) s'ouvre ici, puis éventuellement une fenêtre de cette
+  // page (`ensuite`, ex. le guide de rédaction de l'IA)
+  useOuvertureRecherche({
+    'vue-cr': ({ params }) => {
+      const vue = params.get('vue')
+      const ensuite = params.get('ensuite')
+      params.delete('vue')
+      params.delete('ensuite')
+      const permise = VUES.some((v) => v.id === vue)
+        && (vue !== 'vie' || vieChantierDisponible)
+        && (vue !== 'enregistrements' || enregistrementsVisibles)
+      if (permise) {
+        setActiveView(vue)
+        if (ensuite) params.set('ouvrir', ensuite)
+      }
+      return params
+    },
+  }, { pret: !loading && !!cr })
 
   if (!loading && !cr && erreurChargement) {
     return (

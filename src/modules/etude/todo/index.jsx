@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { ListChecks } from 'lucide-react'
 import { useAuth } from '../../../core/auth/useAuth'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -78,6 +79,9 @@ export default function TodoModule({ lectureSeule = false }) {
   const poserModele = useCallback((ligne) => setDonnees((d) => ({
     ...d, modele: d.modele.some((m) => m.id === ligne.id) ? d.modele.map((m) => (m.id === ligne.id ? ligne : m)) : [...d.modele, ligne],
   })), [])
+
+  // Recherche du bandeau : la liste type (l'adresse ouvre aussi l'onglet Mission)
+  useOuvertureRecherche({ 'liste-type': () => { if (!lectureSeule) setListeTypeOuverte(true) } }, { pret: !!donnees?.disponible })
 
   if (erreur && !donnees) return <p role="alert" style={{ margin: 0, fontSize: 13, color: '#B8412C' }}>Lecture impossible : {erreur}</p>
   // La phase de l'affaire décide de la phase ouverte : l'attendre aussi

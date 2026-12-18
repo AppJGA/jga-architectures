@@ -213,3 +213,26 @@ body {
 .editeur-texte-pdf ul, .editeur-texte-pdf ol { padding-left: 18px; margin: 2px 0; }
 .editeur-texte-pdf ul { list-style: disc; }
 .editeur-texte-pdf ol { list-style: decimal; }
+
+/* Recherche du bandeau : le champ ou la rubrique visés sont cernés un
+   instant (`mettreEnEvidence`, shared/recherche/useOuvertureRecherche.js) */
+@keyframes jga-recherche-halo {
+  0%   { box-shadow: 0 0 0 0 rgba(232, 96, 44, 0); }
+  15%  { box-shadow: 0 0 0 4px rgba(232, 96, 44, 0.55); }
+  70%  { box-shadow: 0 0 0 4px rgba(232, 96, 44, 0.35); }
+  100% { box-shadow: 0 0 0 10px rgba(232, 96, 44, 0); }
+}
+.jga-recherche-halo {
+  animation: jga-recherche-halo 2.4s ease-out;
+  border-radius: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Sans mouvement : un cerne fixe, le temps que la classe reste posée */
+  .jga-recherche-halo { animation: none; box-shadow: 0 0 0 3px rgba(232, 96, 44, 0.5); }
+}
+
+/* Champ de la recherche du bandeau : petit au bureau, 16 px au doigt (sous
+   16 px, Safari agrandit la page quand le champ prend le curseur) */
+.jga-recherche-champ { font-size: 13px; }
+.jga-recherche-champ::-webkit-search-cancel-button { display: none; }
+@media (pointer: coarse) { .jga-recherche-champ { font-size: 16px; } }

@@ -33,6 +33,7 @@ import { exportPlanningEtudeExcel } from './exportPlanningEtudeExcel'
 import { Toast } from '../../../shared/components/Toast'
 import { ZoneConsultation } from '../../../shared/components/ZoneConsultation'
 import { useEcheancesNotion } from '../../../shared/notion/useEcheancesNotion'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 
 // Densité des lignes du planning
 const ROW_HEIGHT_OPTIONS = [
@@ -335,6 +336,16 @@ export function GanttEtude({ affaireId, affaireNumero = '', affaireTitre = '', a
   // ramenée à sa semaine avant de calculer l'écart.
   const [showImport, setShowImport] = useState(false)
   const [sourcesImport, setSourcesImport] = useState(null)
+
+  // Recherche du bandeau : les fenêtres de la barre d'outils
+  useOuvertureRecherche({
+    'nouvelle-phase': () => { if (!lectureSeule) handleNewPhase() },
+    'periodes': () => { if (!lectureSeule) setShowPeriodesModal(true) },
+    'echeances': () => { if (!lectureSeule) setShowJalonsModal(true) },
+    'import-planning': () => { if (!lectureSeule) ouvrirImport() },
+    'export-pdf': () => setShowExportModal(true),
+    'affichage': () => setShowOptionsPanel(true),
+  }, { pret: !loading })
 
   const ouvrirImport = async () => {
     setShowImport(true)

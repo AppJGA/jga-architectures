@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { Plus, RefreshCw, Search, AlertTriangle, X } from 'lucide-react'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
 import { usePlans } from '../comptes-rendus/usePlans'
@@ -166,6 +167,17 @@ export default function OprModule({ lectureSeule = false }) {
     for (const [k, v] of Object.entries(changements)) { if (v) s.set(k, v); else s.delete(k) }
     return s
   })
+
+  // Recherche du bandeau : « Nouvelle OPR » (depuis la liste des visites)
+  useOuvertureRecherche({
+    'nouvelle-opr': ({ params }) => {
+      if (lectureSeule || !opr.disponible) return params
+      setCreation('opr')
+      params.delete('visite')
+      params.delete('onglet')
+      return params
+    },
+  }, { pret: opr.charge })
 
   if (!opr.charge) return <p style={{ fontSize: 13, color: '#9C9591' }}>Chargement…</p>
   if (!opr.disponible) return <p style={{ fontSize: 14, color: '#5E5854' }}>Le module OPR demande la migration 045 dans Supabase.</p>

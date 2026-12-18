@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2, Landmark, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
@@ -1503,6 +1504,14 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
       setErreurSuppression(err?.message ?? 'La fiche n’a pas pu être supprimée.')
     }
   }
+
+  // Recherche du bandeau (les situations ont leur propre fenêtre, dans leur
+  // onglet ; la FTM et les onglets passent par l'adresse)
+  useOuvertureRecherche({
+    'marge': () => { if (!lectureSeule && peutModifierFiche && margeModifiable(affaire)) setMargeOuverte(true) },
+    'export-pdf': () => setExportPdfOuvert(true),
+    'ligne-financiere': () => { if (!lectureSeule) handleAdd(null) },
+  }, { pret: !loading })
 
   if (loading) {
     return (

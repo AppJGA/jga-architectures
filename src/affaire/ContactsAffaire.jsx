@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useOuvertureRecherche } from '../shared/recherche/useOuvertureRecherche'
 import { ChevronRight, ChevronDown, Phone, Smartphone, Mail, UserPlus, Download, Pencil } from 'lucide-react'
 import { useAffaireInterlocuteurs, CATEGORIE_META } from '../shared/hooks/useAffaireInterlocuteurs'
 import { useLotsEntreprises } from '../shared/hooks/useLotsEntreprises'
@@ -132,6 +133,9 @@ export function ContactsAffaire({ affaire, affaireId, canEdit, onGerer, style })
   const tous = [...annuaire.interlocuteurs, ...annuaire.entreprises]
   const vide = tous.length === 0
 
+  // Recherche du bandeau : « Exporter les contacts » ouvre le menu
+  useOuvertureRecherche({ 'export-contacts': () => { if (!vide) setMenuExport(true) } }, { pret: !chargeInterlo && !chargeLots })
+
   const exporterUn = (fiche) => telecharger(vcard(fiche, affaire), TYPE_VCARD, nomFichierContact(fiche))
   const exporterTous = (format) => {
     setMenuExport(false)
@@ -143,7 +147,7 @@ export function ContactsAffaire({ affaire, affaireId, canEdit, onGerer, style })
     <div className="jga-entree-carte" style={{
       backgroundColor: 'white', border: '0.5px solid rgba(0,0,0,0.08)', padding: 20, ...style,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+      <div data-recherche="contacts" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
         <span style={{ fontSize: 13, fontWeight: 500, color: '#1F1B17' }}>Contacts</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         {!vide && (

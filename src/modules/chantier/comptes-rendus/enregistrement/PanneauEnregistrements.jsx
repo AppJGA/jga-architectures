@@ -8,6 +8,7 @@ import { COULEUR_IA } from './styleProposition'
 import { Panneau } from '../PanneauxVisite'
 import { IconeRobot } from '../../../../shared/icones/IconesAffaire'
 import { ModaleGuideRedaction } from './ModaleGuideRedaction'
+import { useOuvertureRecherche } from '../../../../shared/recherche/useOuvertureRecherche'
 
 // ─── Enregistrements d'un compte rendu ───────────────────────────────────────
 //
@@ -78,6 +79,9 @@ export function ListeEnregistrements({ crId, affaireId, vocabulaire = [], versio
   const [import_, setImport] = useState(null) // null | 'envoi'
   const [rafraichir, setRafraichir] = useState(0)
   const [guideOuvert, setGuideOuvert] = useState(false)
+  // Recherche du bandeau : « Guide de rédaction de l'IA » (même condition que
+  // son bouton)
+  useOuvertureRecherche({ 'guide-ia': () => { if (onProposer && !lectureSeule) setGuideOuvert(true) } })
   const champFichier = useRef(null)
 
   useEffect(() => {

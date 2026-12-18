@@ -215,18 +215,20 @@ function TextArea({ value, onChange, placeholder }) {
   )
 }
 
-function Field({ label, children, style }) {
+// `recherche` : repère de la barre de recherche du bandeau (`?champ=`), qui
+// place le curseur dans le champ et le met en évidence
+function Field({ label, children, style, recherche }) {
   return (
-    <div style={style}>
+    <div style={style} data-recherche={recherche}>
       <Label>{label}</Label>
       {children}
     </div>
   )
 }
 
-function SectionHeader({ title }) {
+function SectionHeader({ title, recherche }) {
   return (
-    <div style={{ marginBottom: 18, marginTop: 4 }}>
+    <div style={{ marginBottom: 18, marginTop: 4 }} data-recherche={recherche}>
       <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--jga-orange)', marginBottom: 6 }}>
         {title}
       </p>
@@ -609,7 +611,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
             />
           )}
           {/* ── Photo de couverture ── */}
-          <div style={{ marginBottom: 28 }}>
+          <div style={{ marginBottom: 28 }} data-recherche="photo">
             <input
               ref={photoInputRef}
               type="file"
@@ -714,7 +716,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
           <SectionHeader title="Identification" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 28 }}>
             <div style={grid2}>
-              <Field label="Code affaire *">
+              <Field label="Code affaire *" recherche="code">
                 <TextInput
                   value={form.code_affaire}
                   onChange={e => {
@@ -731,11 +733,11 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
                   <p style={{ fontSize: 11, color: '#B8412C', marginTop: 4 }}>{formError}</p>
                 )}
               </Field>
-              <Field label="Nom de l'affaire *">
+              <Field label="Nom de l'affaire *" recherche="nom">
                 <TextInput value={form.nom} onChange={set('nom')} placeholder="Résidence Les Peupliers" required />
               </Field>
             </div>
-            <Field label="Phase" style={{ maxWidth: 240 }}>
+            <Field label="Phase" style={{ maxWidth: 240 }} recherche="phase">
               <SelectInput
                 value={form.phase}
                 onChange={set('phase')}
@@ -745,7 +747,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
           </div>
 
           {/* ── Section 2 : Maître d'ouvrage ── */}
-          <SectionHeader title="Maître d'ouvrage" />
+          <SectionHeader title="Maître d'ouvrage" recherche="moa" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 28 }}>
             <div style={grid2}>
               <Field label="Nom / Raison sociale">
@@ -770,7 +772,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
 
           {/* ── Interlocuteurs : les mêmes que dans les visites de chantier ── */}
           <div data-section="interlocuteurs">
-            <SectionHeader title="Interlocuteurs" />
+            <SectionHeader title="Interlocuteurs" recherche="interlocuteurs" />
             <div style={{ marginBottom: 28 }}>
               {isEdit ? (
                 <>
@@ -788,7 +790,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
           </div>
 
           {/* ── Section 3 : Site du projet ── */}
-          <SectionHeader title="Site du projet" />
+          <SectionHeader title="Site du projet" recherche="site" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 28 }}>
             <Field label="Adresse du terrain">
               <TextInput value={form.projet_adresse} onChange={set('projet_adresse')} placeholder="12 rue des Peupliers" />
@@ -802,7 +804,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
               </Field>
             </div>
             <div>
-              <div style={{ ...LIGNE_CADASTRE, marginBottom: 5 }}>
+              <div style={{ ...LIGNE_CADASTRE, marginBottom: 5 }} data-recherche="cadastre">
                 <Label>Section cadastrale</Label>
                 <Label>Numéro(s) de parcelle(s)</Label>
                 <Label>Superficie (m²)</Label>
@@ -845,7 +847,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
               </div>
             </div>
 
-            <Field label="Statut du terrain">
+            <Field label="Statut du terrain" recherche="terrain">
               <div style={{ display: 'flex', gap: 20, marginTop: 4 }}>
                 {[
                   { value: 'propriete', label: 'Pleine propriété' },
@@ -864,7 +866,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
               </div>
             </Field>
 
-            <Field label="Viabilités existantes">
+            <Field label="Viabilités existantes" recherche="viabilites">
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 4 }}>
                 {[
                   { key: 'viab_voirie', label: 'Voirie' },
@@ -881,7 +883,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
           </div>
 
           {/* ── Section 4 : Documents ── */}
-          <SectionHeader title="Documents disponibles" />
+          <SectionHeader title="Documents disponibles" recherche="documents" />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 28 }}>
             {[
               { key: 'doc_cadastre', label: 'Copie du cadastre' },
@@ -899,21 +901,21 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 28 }}>
             <div style={grid2}>
-              <Field label="Enveloppe globale initiale HT (€)">
+              <Field label="Enveloppe globale initiale HT (€)" recherche="enveloppe">
                 <TextInput type="number" step="0.01" value={form.enveloppe_ht} onChange={setNum('enveloppe_ht')} placeholder="1 000 000" />
                 <EquivalentTTC ht={form.enveloppe_ht} tva={form.taux_tva} />
               </Field>
-              <Field label="dont Travaux HT (€)">
+              <Field label="dont Travaux HT (€)" recherche="travaux">
                 <TextInput type="number" step="0.01" value={form.montant_travaux_ht} onChange={setNum('montant_travaux_ht')} placeholder="800 000" />
                 <EquivalentTTC ht={form.montant_travaux_ht} tva={form.taux_tva} />
               </Field>
             </div>
             <div style={grid2}>
-              <Field label="dont Honoraires architecte HT (€)">
+              <Field label="dont Honoraires architecte HT (€)" recherche="honoraires">
                 <TextInput type="number" step="0.01" value={form.honoraires_ht} onChange={setNum('honoraires_ht')} placeholder="70 000" />
                 <EquivalentTTC ht={form.honoraires_ht} tva={form.taux_tva} />
               </Field>
-              <Field label="Surface de plancher (m²)">
+              <Field label="Surface de plancher (m²)" recherche="surfaces">
                 <TextInput type="number" value={form.surface_plancher} onChange={setNum('surface_plancher')} placeholder="1 800" />
               </Field>
             </div>
@@ -927,7 +929,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
             </div>
 
             {/* Taux de TVA */}
-            <Field label="Taux de TVA applicable">
+            <Field label="Taux de TVA applicable" recherche="tva">
               <div style={{ display: 'flex', gap: 6 }}>
                 {TVA_PRESETS.map(p => {
                   const sel = tvaPreset === p.value
@@ -975,7 +977,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
             </Field>
 
             {/* Seuil d'aléas */}
-            <Field label="Seuil d'aléas contractuels">
+            <Field label="Seuil d'aléas contractuels" recherche="aleas">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <input
                   type="number"
@@ -993,7 +995,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
           </div>
 
           {/* ── Section 6 : Calendrier ── */}
-          <SectionHeader title="Calendrier des phases" />
+          <SectionHeader title="Calendrier des phases" recherche="calendrier" />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 28 }}>
             {[
               { key: 'date_esq', label: 'Esquisse (ESQ)' },
@@ -1014,7 +1016,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
           {/* ── Section 7 : Collaborateurs (édition uniquement) ── */}
           {isEdit && (
             <div>
-              <SectionHeader title="Équipe" />
+              <SectionHeader title="Équipe" recherche="equipe" />
               <div style={{ marginBottom: 28 }}>
                 {!isAssigned && (
                   <button
@@ -1045,7 +1047,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
           )}
 
           {/* ── Section 8 : Programme & Notes ── */}
-          <SectionHeader title="Programme & Notes" />
+          <SectionHeader title="Programme & Notes" recherche="programme" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Field label="Impératifs / Souhaits du maître d'ouvrage">
               <TextArea value={form.programme_imperatifs} onChange={set('programme_imperatifs')} placeholder="Ex. : Ossature bois, BBC, livraison avant été 2026…" />
@@ -1056,7 +1058,7 @@ export function AffaireFormModal({ affaire = null, onSave, onClose, scrollToSect
             <Field label="Niveau de prestations attendu">
               <TextArea value={form.programme_prestations} onChange={set('programme_prestations')} placeholder="Ex. : Prestations haut de gamme, matériaux nobles…" />
             </Field>
-            <Field label="Notes internes">
+            <Field label="Notes internes" recherche="notes">
               <TextArea value={form.notes} onChange={set('notes')} placeholder="Notes réservées à l'équipe JGA…" />
             </Field>
           </div>

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { Plus, Pencil, Trash2, X, GripVertical } from 'lucide-react'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
 import { useSuiviFinancierEtude } from '../../../shared/hooks/useSuiviFinancierEtude'
@@ -656,6 +657,9 @@ function EnveloppeGlobale({ affaire, onModifier }) {
   const [brouillon, setBrouillon] = useState(null)
   const [enCours, setEnCours] = useState(false)
   const [erreur, setErreur] = useState(null)
+  // Recherche du bandeau : ouvre la saisie (sans droit sur la fiche, le
+  // montant est seulement mis en évidence)
+  useOuvertureRecherche({ 'enveloppe-etude': () => { if (onModifier) { setBrouillon(valeur ?? ''); setErreur(null) } } })
 
   const valider = async () => {
     const texte = String(brouillon ?? '').trim()
@@ -672,7 +676,7 @@ function EnveloppeGlobale({ affaire, onModifier }) {
   const annuler = () => { setBrouillon(null); setErreur(null) }
 
   return (
-    <div style={{
+    <div data-recherche="enveloppe-etude" style={{
       backgroundColor: 'white', borderRadius: 0,
       border: '0.5px solid rgba(0,0,0,0.08)', padding: '16px 20px',
     }}>
@@ -1241,6 +1245,12 @@ export default function FinancierEtudeModule({ lectureSeule = false, peutModifie
   const openEditEst = (row) => setEstModal({ open: true, existing: row })
 
   const showEstimations = SHOW_EST_FOR.includes(affaire?.phase)
+
+  // Recherche du bandeau
+  useOuvertureRecherche({
+    'phase-financiere': () => { if (!lectureSeule) openAddPhase() },
+    'estimation': () => { if (!lectureSeule) openAddEst() },
+  }, { pret: !loading && !affaireLoading })
 
   if (loading || affaireLoading) {
     return (

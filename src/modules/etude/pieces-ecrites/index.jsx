@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { Upload, Trash2, FileText, BookOpen, Table2 } from 'lucide-react'
 import { LogoClaude } from '../../../shared/icones/LogoClaude'
 import { useLotsEntreprises } from '../../../shared/hooks/useLotsEntreprises'
@@ -60,6 +61,12 @@ export default function PiecesEcritesModule({ lectureSeule = false }) {
   const { affaire } = useAffaire(affaireId)
   const [dossierOuvert, setDossierOuvert] = useState(false)
   const [enLecture, setEnLecture] = useState(null) // { type, pieceId, cibleId }
+  // Recherche du bandeau (une fois la liste lue : l'import demande la 061,
+  // le dossier pour Claude au moins un CCTP)
+  useOuvertureRecherche({
+    'import-pieces': () => { if (!lectureSeule && donnees?.disponible) setImportOuvert(true) },
+    'dossier-ia': () => { if ((donnees?.pieces ?? []).some((p) => (p.type ?? 'cctp') === 'cctp')) setDossierOuvert(true) },
+  }, { pret: donnees !== null })
 
   const charger = useCallback(() => {
     listerPieces(affaireId)

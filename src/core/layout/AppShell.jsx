@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { RetourContexte } from './retourContexte'
+import { RechercheContexte } from '../../shared/recherche/rechercheContexte'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { BandeauHorsLigne } from './BandeauHorsLigne'
@@ -15,6 +16,9 @@ export function AppShell() {
   // Titre imposé au bandeau (une affaire) : le retour passe alors sous lui
   const [titre, definirTitre] = useState(null)
   const contexteRetour = useMemo(() => ({ retour, definir, titre, definirTitre }), [retour, titre])
+  // Période et droits de l'affaire affichée, pour la recherche du bandeau
+  const [affaireRecherche, definirAffaire] = useState(null)
+  const contexteRecherche = useMemo(() => ({ affaire: affaireRecherche, definirAffaire }), [affaireRecherche])
   const showSidebar =
     !location.pathname.startsWith('/dashboard') &&
     !location.pathname.startsWith('/affaires/') &&
@@ -34,6 +38,7 @@ export function AppShell() {
     // la bande reste sombre pour que l'heure, écrite en blanc, se lise. Sur
     // ordinateur et dans Safari, cette marge vaut zéro.
     <RetourContexte.Provider value={contexteRetour}>
+    <RechercheContexte.Provider value={contexteRecherche}>
     <div
       className="flex h-screen overflow-hidden"
       style={{ backgroundColor: '#1F1B17', paddingTop: 'env(safe-area-inset-top)' }}
@@ -47,6 +52,7 @@ export function AppShell() {
         </main>
       </div>
     </div>
+    </RechercheContexte.Provider>
     </RetourContexte.Provider>
   )
 }

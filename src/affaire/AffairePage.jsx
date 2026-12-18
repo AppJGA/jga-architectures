@@ -5,6 +5,8 @@ import { useAffaire } from '../shared/hooks/useAffaires'
 import { useAffaireCollaborateurs } from '../shared/hooks/useAffaireCollaborateurs'
 import { useAuth } from '../core/auth/useAuth'
 import { useTitreBandeau } from '../core/layout/retourContexte'
+import { useAffairePourRecherche } from '../shared/recherche/rechercheContexte'
+import { useOuvertureRecherche } from '../shared/recherche/useOuvertureRecherche'
 import { RetourCourant } from '../core/layout/RetourCourant'
 import { BandeauVisite } from '../modules/chantier/comptes-rendus/BandeauVisite'
 import { CollabModal } from './CollabModal'
@@ -20,10 +22,9 @@ import { supabase, verrouillerEcritures, deverrouillerEcritures, surEcritureRefu
 import { infosStatut } from '../modules/chantier/comptes-rendus/crLogique'
 import { dernierePhaseRenseignee, nomPhase } from '../modules/etude/financier/phases'
 import {
-  IconeTableauDeBord, IconePlanningEtude, IconeFinancierEtude, IconeEntreprisesLots, IconeVisitesChantier,
-  IconeOpr, IconeFtm, IconePlanningChantier, IconeFinancierChantier, IconeDocuments, IconeTodo, IconePlans,
-  IconeEtatDesLieux,
+  IconeTableauDeBord,
 } from '../shared/icones/IconesAffaire'
+import { ICONES_MODULES } from '../shared/icones/iconesModules'
 import { montantsAffaire, tvaAffaire, htDe, formatEuros } from '../shared/montants'
 import { MontantHT } from '../shared/components/MontantHT'
 import { initialesPersonne } from '../shared/initiales'
@@ -34,20 +35,7 @@ import { ligneComptee } from '../modules/chantier/financier/tableauLogique'
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 // Noms du manifeste → icônes de l'agence
-const ICON_MAP = {
-  ScanLine: IconeEtatDesLieux,
-  Calendar: IconePlanningEtude,
-  BarChart2: IconeFinancierEtude,
-  CheckSquare: IconeTodo,
-  Building2: IconeEntreprisesLots,
-  ClipboardList: IconeVisitesChantier,
-  ClipboardCheck: IconeOpr,
-  FilePen: IconeFtm,
-  CalendarRange: IconePlanningChantier,
-  TrendingUp: IconeFinancierChantier,
-  FileText: IconeDocuments,
-  Map: IconePlans,
-}
+const ICON_MAP = ICONES_MODULES
 
 
 function formatEuro(v) {
@@ -1178,6 +1166,22 @@ export function AffairePage() {
     code: affaire.code_affaire, nom: affaire.nom, detail: affaire.moa_nom,
     couleur: variablesPhase(affaire.phase)['--affaire-accent'],
   } : null)
+
+  // Recherche du bandeau : la période et les droits grisent ce qui n'est pas
+  // permis ; la fiche, les contacts et l'équipe s'ouvrent d'ici, de la vue
+  // d'ensemble comme d'un module (`?ouvrir=fiche&champ=tva`…)
+  useAffairePourRecherche(affaire && !collabLoading ? {
+    affaireId, periode: periodeAffaire(affaire.phase), canEdit, peutModifierFiche: canEdit && peutModifierFiche,
+  } : null)
+  useOuvertureRecherche({
+    'fiche': () => { if (canEdit && peutModifierFiche) { setSectionEdition(null); setEditOpen(true) } },
+    'contacts': () => {
+      if (!canEdit) return
+      if (peutModifierFiche) { setSectionEdition('interlocuteurs'); setEditOpen(true) }
+      else setContactsSeulsOuverts(true)
+    },
+    'equipe': () => setShowCollabModal(true),
+  }, { pret: !loading && !!affaire && !collabLoading })
 
   const fermerEdition = () => {
     setEditOpen(false)

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { Upload, RefreshCw, X, Mic, FileDown, ClipboardCheck, Shapes } from 'lucide-react'
 import { useLiensSignes } from '../../chantier/comptes-rendus/useLiensSignes'
 import { garderImages } from '../../chantier/comptes-rendus/horsLigne/images'
@@ -158,6 +159,18 @@ export default function EtatDesLieuxModule({ lectureSeule = false }) {
       ...edl.niveaux.filter((n) => !n.chemin_vecteurs).map((n) => n.chemin),
     ], obtenirLiens).catch(() => {})
   }, [edl.charge, edl.niveaux, obtenirLiens])
+
+  // Recherche du bandeau. Des plans déjà là : « Importer » passe par
+  // « Remplacer les plans », qui dit ce qui sera perdu
+  useOuvertureRecherche({
+    'import-edl': () => {
+      if (lectureSeule) return
+      if (edl.niveaux.length) setConfirmer(true)
+      else setImportOuvert(true)
+    },
+    'export-edl': () => { if (edl.niveaux.length) setExportOuvert(true) },
+    'symboles': () => setSymbolesOuverts(true),
+  }, { pret: edl.charge })
 
   // La visite s'ouvre même si la lecture du lot 1 échoue sans réseau : elle
   // lit son propre instantané

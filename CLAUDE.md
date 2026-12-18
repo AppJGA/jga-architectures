@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2170 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, vie du chantier, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
+npm test         # 2189 tests node --test (recherche du bandeau, plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, vie du chantier, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -58,6 +58,30 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   nom et maître d'ouvrage au bandeau du haut (`useTitreBandeau`), et le
   retour s'affiche dans la barre de l'affaire, dessous (`RetourCourant`,
   même calcul que le bandeau). Hors affaire, le bandeau garde le retour.
+- **Recherche des réglages dans le bandeau** (demande de l'agence,
+  2026-12-18, `src/shared/recherche/`, testée dans `recherche-app.test.js`) :
+  barre « Rechercher un réglage… » au centre du `Topbar`, **au portail et
+  dans les affaires seulement** (`porteeDeLAdresse`), ⌘K / Ctrl+K. Elle
+  cherche dans `catalogue.js` (titre, lieu, synonymes ; sans majuscules ni
+  accents, `chercherEntrees`) : au portail les pages et « Nouvelle
+  affaire », jamais un réglage d'affaire (choix de l'agence) ; dans une
+  affaire, les champs de la fiche (TVA, enveloppe, cadastre…) et les
+  fenêtres de chaque module, période en cours d'abord. Ce que le compte ne
+  peut pas modifier reste affiché **en gris avec la raison** (`exige` :
+  `modifier` / `fiche`, droits publiés par `AffairePage` via
+  `useAffairePourRecherche`). Choisir mène à `…?ouvrir=<code>&champ=<repère>`
+  : la page qui tient la fenêtre déclare
+  `useOuvertureRecherche({ '<code>': () => … }, { pret })` (clés entre
+  guillemets, avant tout `return` anticipé), puis `ouvrir` / `champ` sont
+  retirés et le repère `data-recherche` est cerné un instant
+  (`jga-recherche-halo`, curseur posé dedans). Un gestionnaire peut rendre
+  d'autres paramètres pour enchaîner : visites → visite en cours (à défaut
+  la dernière) → page `vue` (`vue-cr` de `CrDetail`) → fenêtre `ensuite`
+  (guide de l'IA). Un réglage d'un lot passe par `FenetreChoixLot`
+  (« Quel lot ? », sauté s'il n'y a qu'un lot). **Toute nouvelle fenêtre de
+  réglage reçoit son entrée au catalogue et son gestionnaire** — un test
+  lit les sources et refuse un code que personne ne traite. Icônes des
+  modules communes : `shared/icones/iconesModules.js`.
 - **Pas d'animation d'ouverture** : celle du logo construit pièce à pièce
   (`index.html`) a été retirée à la demande de l'agence (2026-11-16) — on
   arrive directement sur la page.

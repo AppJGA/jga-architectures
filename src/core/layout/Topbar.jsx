@@ -2,6 +2,7 @@ import { useState, useEffect, useContext } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { RetourCourant } from './RetourCourant'
+import { BarreRecherche } from '../../shared/recherche/BarreRecherche'
 import { TemoinEnvoi } from './TemoinEnvoi'
 import { RetourContexte } from './retourContexte'
 import { useAuth } from '../auth/useAuth'
@@ -80,7 +81,11 @@ export function Topbar() {
           <RetourCourant />
         </div>
       )}
-      <div style={{ flex: 1 }} />
+      {/* Recherche des réglages (portail et affaires seulement) : au centre de
+          la place libre, elle rétrécit avant le titre et les actions */}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'center', padding: '0 8px' }}>
+        <BarreRecherche />
+      </div>
 
       {/* Actions à droite */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

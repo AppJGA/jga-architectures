@@ -7,6 +7,7 @@ import { chargerPlanningSource, ecrireImport } from './importEcriture'
 import { usePincementZoom } from '../../../shared/planning/usePincementZoom'
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { segmentParDefautTache } from './segmentParDefaut'
 import { Trash2, X, ZoomIn, ZoomOut, Calendar, Eye, Layers, Palette, ArrowLeft, ListTree } from 'lucide-react'
 import { parseDate, formatDateISO, addWorkingDays, addWorkingDaysBlocked, dernierJourTache } from './types'
@@ -1412,6 +1413,24 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
   }, [handleOpenTaskModal])
 
   // ── Render ────────────────────────────────────────────────────────────────────
+
+  // Recherche du bandeau : les fenêtres de la barre d'outils et du panneau
+  // d'affichage (couleurs des lots, zones)
+  useOuvertureRecherche({
+    'nouvelle-tache': () => {
+      if (lectureSeule) return
+      setCreateDefaults(null)
+      handleOpenTaskModal(null, 'create', formatDateISO(getNextAvailableDate(tasks)))
+    },
+    'periodes': () => { if (!lectureSeule) setShowPeriodesModal(true) },
+    'echeances': () => { if (!lectureSeule) setShowJalonsModal(true) },
+    'decaler': () => { if (!lectureSeule && tasks.length > 0) setShowDecalage(true) },
+    'import-planning': () => { if (!lectureSeule) ouvrirImport() },
+    'export-pdf': () => setShowExportModal(true),
+    'affichage': () => setShowOptionsPanel(true),
+    'couleurs-lots': () => { if (!lectureSeule) setShowLotsModal(true) },
+    'zones': () => { if (!lectureSeule) setShowZonesModal(true) },
+  }, { pret: !isLoading })
   if (isLoading) {
     return (
       <div style={{

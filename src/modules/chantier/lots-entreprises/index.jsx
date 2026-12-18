@@ -17,6 +17,8 @@ import { ecrireAvecReplis } from '../../../shared/repliColonnes'
 import { useSousTraitants } from '../../../shared/hooks/useSousTraitants'
 import { CarteSousTraitants } from './SousTraitants'
 import { GARANTIES, lireTauxSaisi, libelleTva, libelleGarantie } from '../financier/situationsLogique'
+import { useOuvertureRecherche, mettreEnEvidence } from '../../../shared/recherche/useOuvertureRecherche'
+import { FenetreChoixLot } from '../../../shared/recherche/FenetreChoixLot'
 
 // Bouton encadré des cartes du lot (« Modifier », « Changer ») : un simple
 // lien vert passait inaperçu (demande de l'agence).
@@ -459,7 +461,7 @@ function MarcheModal({ lot, tva = 1.2, onSave, onClose }) {
       }}>
         <ModalHeader title={`Marché du lot ${numeroLot(lot)}`} onClose={onClose} />
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10, marginBottom: 10 }}>
-          <div>
+          <div data-recherche="montant-lot">
             <label style={LABEL}>Montant HT (€)</label>
             <input type="number" step="0.01" value={marche.montant_marche_ht} autoFocus
               onChange={e => setMarche(f => ({ ...f, montant_marche_ht: e.target.value }))}
@@ -478,14 +480,14 @@ function MarcheModal({ lot, tva = 1.2, onSave, onClose }) {
         </div>
         {avec086 && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 10, marginBottom: 10 }}>
-            <div>
+            <div data-recherche="tva-lot">
               <label style={LABEL}>TVA du lot (%)</label>
               <input inputMode="decimal" value={marche.taux}
                 onChange={e => setMarche(f => ({ ...f, taux: e.target.value }))}
                 placeholder={`${libelleTva(tva).replace(' %', '')} (affaire)`}
                 style={{ ...INPUT, borderColor: tauxLu === undefined ? '#B8412C' : undefined }} />
             </div>
-            <div>
+            <div data-recherche="garantie-lot">
               <label style={LABEL}>Garantie financière</label>
               <select value={marche.garantie} onChange={e => setMarche(f => ({ ...f, garantie: e.target.value }))} style={INPUT}>
                 {GARANTIES.map(g => <option key={g.code} value={g.code}>{g.libelle}</option>)}
@@ -951,6 +953,9 @@ export default function LotsEntreprisesModule({ lectureSeule = false }) {
   const [marcheModalOpen, setMarcheModalOpen] = useState(false)
   const [interlocuteurModalOpen, setInterlocuteurModalOpen] = useState(false)
   const [menuLotId, setMenuLotId] = useState(null)
+  // Recherche du bandeau : un réglage d'un lot fait d'abord choisir le lot
+  // ({ titre, suite: 'marche'|'entreprise'|'lot'|'sous-traitants', champ })
+  const [choixLot, setChoixLot] = useState(null)
 
   useEffect(() => {
     if (!menuLotId) return
@@ -1015,6 +1020,30 @@ export default function LotsEntreprisesModule({ lectureSeule = false }) {
     setInterlocuteurModalOpen(false)
   }
 
+  const ouvrirPourLot = (demande, lot) => {
+    setChoixLot(null)
+    setSelectedLotId(lot.id)
+    if (demande.suite === 'marche') setMarcheModalOpen(true)
+    else if (demande.suite === 'entreprise') setAssignModalOpen(true)
+    else if (demande.suite === 'lot') handleEditLot(lot)
+    if (demande.champ) mettreEnEvidence(demande.champ)
+  }
+  const demanderLot = (demande, params) => {
+    if (lectureSeule) return params
+    // Un seul lot : pas de question
+    if (lots.length === 1) ouvrirPourLot(demande, lots[0])
+    else setChoixLot(demande)
+    // Le champ sera mis en évidence une fois le lot choisi, pas avant
+    return params
+  }
+  useOuvertureRecherche({
+    'nouveau-lot': () => { if (!lectureSeule) { setEditingLot(null); setLotFormOpen(true) } },
+    'marche-lot': ({ champ, params }) => demanderLot({ titre: 'Marché du lot (montant, TVA, garantie)', suite: 'marche', champ }, params),
+    'entreprise-lot': ({ params }) => demanderLot({ titre: 'Entreprise attributaire', suite: 'entreprise' }, params),
+    'lot': ({ params }) => demanderLot({ titre: 'Nom, numéro et couleur du lot', suite: 'lot' }, params),
+    'sous-traitants': ({ params }) => demanderLot({ titre: 'Sous-traitants', suite: 'sous-traitants', champ: 'sous-traitants' }, params),
+  }, { pret: !loading })
+
   if (loading) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
@@ -1058,6 +1087,7 @@ export default function LotsEntreprisesModule({ lectureSeule = false }) {
               onEditInterlocuteur={lectureSeule ? undefined : () => setInterlocuteurModalOpen(true)}
             >
               {sousTraitants.disponible && selectedLot.entreprise_id && (
+                <div data-recherche="sous-traitants">
                 <CarteSousTraitants
                   lotId={selectedLot.id}
                   sousTraitants={sousTraitants.liste}
@@ -1066,11 +1096,17 @@ export default function LotsEntreprisesModule({ lectureSeule = false }) {
                   onEnregistrer={sousTraitants.enregistrer}
                   onSupprimer={sousTraitants.supprimer}
                 />
+                </div>
               )}
             </LotDetail>
           )}
         </div>
       </div>
+
+      {choixLot && (
+        <FenetreChoixLot titre={choixLot.titre} lots={lots}
+          onChoisir={(lot) => ouvrirPourLot(choixLot, lot)} onFermer={() => setChoixLot(null)} />
+      )}
 
       {lotFormOpen && (
         <LotFormModal

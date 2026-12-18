@@ -5,6 +5,7 @@ import { useAffaires } from '../shared/hooks/useAffaires'
 import { useAuth } from '../core/auth/useAuth'
 import { AffaireCard } from './AffaireCard'
 import { AffaireFormModal } from './AffaireFormModal'
+import { useOuvertureRecherche } from '../shared/recherche/useOuvertureRecherche'
 
 // Cadence de la cascade d'entrée, et rang au-delà duquel elle ne s'allonge plus.
 // Le design échelonne 8 cartes ; sans plafond, une agence à trente affaires
@@ -30,6 +31,8 @@ export function DashboardPage() {
     if (notionInitial) setParams((p) => { p.delete('notion'); return p }, { replace: true })
   }
   const [deletingAffaire, setDeletingAffaire] = useState(null)
+  // Recherche du bandeau : « Nouvelle affaire »
+  useOuvertureRecherche({ 'nouvelle-affaire': () => setModalOpen(true) })
 
   const filtered = affaires.filter(a =>
     !search ||

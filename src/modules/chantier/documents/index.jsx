@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { Upload } from 'lucide-react'
 import { usePlans } from '../comptes-rendus/usePlans'
 import { ImportPlan } from '../comptes-rendus/ImportPlan'
@@ -179,6 +180,17 @@ export default function DocumentsModule({ lectureSeule = false }) {
     onRenommerPlan: essayer((plan, nom) => plansCr.renommer(plan.id, nom)),
     onSupprimerPlan: essayer((plan) => plansCr.supprimer(plan)),
   }
+
+  // Recherche du bandeau : un dossier se crée à la racine (dossiers libres,
+  // migration 095)
+  useOuvertureRecherche({
+    'nouveau-dossier': ({ params }) => {
+      if (lectureSeule || !permis) return params
+      setNommer({ sorte: 'dossier', dansPlans: false })
+      params.delete('dossier')
+      return params
+    },
+  }, { pret: docs.charge })
 
   if (!plansCr.disponible) {
     return <p style={{ fontSize: 13, color: '#5E5854' }}>Les plans demandent la migration 041 dans Supabase.</p>

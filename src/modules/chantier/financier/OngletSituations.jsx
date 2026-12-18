@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react'
 import { libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { formatEurosCentimes } from '../../../shared/montants'
 import { ModaleConfirmation } from '../../../shared/components/ModaleConfirmation'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { prochainNumero, lireMontantSaisi, formatPourcent, libelleTva } from './situationsLogique'
 
 // ─── Onglet « Situations » du suivi financier du chantier ────────────────────
@@ -144,6 +145,8 @@ function Ecart({ ligne }) {
 
 export function OngletSituations({ suivi, tvaAffaire, lectureSeule, ajouterSituation, modifierSituation, supprimerSituation, ecrireCase, modifierMarche }) {
   const [fenetre, setFenetre] = useState(null) // null | 'nouvelle' | situation
+  // Recherche du bandeau : « Ajouter une situation de travaux »
+  useOuvertureRecherche({ 'situation': () => { if (!lectureSeule) setFenetre('nouvelle') } })
   const { colonnes, lignes, totaux } = suivi
   // Sans la migration 094, aucune fiche de marché ne porte la colonne
   const avanceDisponible = lignes.some(l => l.lot.avance_disponible)

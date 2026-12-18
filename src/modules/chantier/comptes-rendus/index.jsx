@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
 import { Plus, Trash2, Users, LayoutList, LayoutGrid, CalendarPlus, ArrowRight, AlertTriangle, X, Lock } from 'lucide-react'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
 import { useComptesRendus } from '../../../shared/hooks/useComptesRendus'
@@ -403,6 +404,25 @@ export default function ComptesRendusModule({ lectureSeule = false }) {
   const [deletingCr, setDeletingCr] = useState(null)
   const [erreur, setErreur] = useState(null)
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('jga-cr-viewmode') || 'liste')
+  // Recherche du bandeau. Une page d'une visite ouvre la visite en cours (à
+  // défaut la dernière), puis CrDetail ouvre la page (`vue-cr`)
+  useOuvertureRecherche({
+    'interlocuteurs-cr': () => { if (!lectureSeule) setInterloOpen(true) },
+    'generalites': () => { if (!lectureSeule) setGeneralitesOpen(true) },
+    'visite': ({ params }) => {
+      const cible = comptesRendus.find((cr) => cr.statut !== 'emis') ?? comptesRendus[0]
+      if (!cible) {
+        params.delete('vue')
+        params.delete('ensuite')
+        setErreur('Aucune visite dans cette affaire : démarrez-en une, puis retrouvez-y cette page.')
+        return params
+      }
+      params.set('cr', cible.id)
+      params.delete('visite')
+      params.set('ouvrir', 'vue-cr')
+      return params
+    },
+  }, { pret: !loading })
 
   const setView = (mode) => {
     setViewMode(mode)

@@ -172,6 +172,12 @@ begin
 end $$;
 
 -- ─── Fichiers inutilisés : fonction de la 088 + le stockage `documents` ─────
+-- La fonction cite la colonne des devis de la 088 : ajoutée ici (comme le
+-- fait la 088, sans effet si elle est passée), sinon la 095 échouait sur une
+-- base où la 088 manque.
+alter table public.lignes_financieres add column if not exists devis_chemin text;
+alter table public.lignes_financieres add column if not exists devis_nom    text;
+
 create or replace function fichiers_orphelins()
 returns table (bucket text, chemin text, taille bigint)
 language sql stable security definer set search_path = '' as $$

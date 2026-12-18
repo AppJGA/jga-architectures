@@ -40,8 +40,9 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   `AppShell` sauf `/login` et `/_preview/home` (cette dernière n'existe qu'en
   développement, `import.meta.env.DEV`).
 - **Coquille** : `src/core/layout/AppShell.jsx` (Topbar 52 px + Sidebar,
-  masquée sur l'accueil, le portail, les affaires, le carnet et la boîte à
-  outils).
+  masquée sur l'accueil, le portail, les affaires, le carnet, la boîte à
+  outils, la gestion d'agence, la facturation et la gestion de
+  l'application).
 - **Retour dans le bandeau du haut** (`Topbar`), à la place de l'ancien
   titre de page, à côté du logo (qui mène toujours à l'accueil) : flèche,
   icône de la page qui menait ici, nom en gras (`RetourPage`). Déduit de

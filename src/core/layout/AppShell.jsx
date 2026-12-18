@@ -22,6 +22,7 @@ export function AppShell() {
     !location.pathname.startsWith('/carnet-adresses') &&
     !location.pathname.startsWith('/gestion-agence') &&
     !location.pathname.startsWith('/facturation') &&
+    !location.pathname.startsWith('/gestion-application') &&
     // La boîte à outils tient sur une page : la barre latérale y égarait plus
     // qu'elle n'aidait (à reprendre quand les outils seront nombreux)
     !location.pathname.startsWith('/tools')

@@ -35,6 +35,10 @@ import {
   deplacerJalon,
   lendemain,
 } from './geometrie'
+import {
+  pointageTache, pointAvancement, sommetsLigneAvancement,
+  COULEUR_LIGNE_AVANCEMENT, EPAISSEUR_LIGNE_AVANCEMENT, TIRETS_LIGNE_AVANCEMENT,
+} from './ligneAvancement'
 
 // Étendue minimale de la timeline, même sans tâche (la plage réelle est calculée
 // depuis la dernière tâche/segment + une large marge droite — voir `dayCount`).
@@ -93,6 +97,19 @@ function getISOWeek(date) {
 function xAtDateWeekContinuous(date, dateRef, weekWidth) {
   const diffDays = (date.getTime() - dateRef.getTime()) / (1000 * 3600 * 24)
   return (diffDays / 7) * weekWidth
+}
+
+// Position d'un instant (début de `date` plus `fraction` du jour), quel que
+// soit le mode d'affichage : pointe de la ligne d'avancement et bout de la
+// partie foncée d'une barre, calculés de la même façon.
+function xInstant(date, fraction, geo) {
+  const x = (d) => (geo.viewMode === 'month'
+    ? xAtDateMonth(d, geo.months, geo.monthWidth)
+    : geo.viewMode === 'week'
+      ? xAtDateWeekContinuous(d, geo.dateRef, geo.weekWidth)
+      : xAtDate(d, geo.dateRef, geo.dayPositions))
+  const x0 = x(date)
+  return fraction ? x0 + fraction * (x(lendemain(date)) - x0) : x0
 }
 
 // ── Fonctions géométrie vue mois ───────────────────────────────────────────────
@@ -328,7 +345,7 @@ export function GanttTimeline({
   dependances = [], onSegmentDependencyCreate, onSegmentDependencyDelete,
   periodes = [], dragOverTaskId = null,
   drawMode = false, onDrawCreate, scrollRef = null,
-  resume = null,
+  resume = null, ligneAvancement = false,
 }) {
   const BAR_PAD = barPadFor(rowHeight)
   const weekWidth = WEEK_WIDTH_BASE * zoomLevel
@@ -1299,6 +1316,23 @@ export function GanttTimeline({
     return avantDebut || x < 0 || x > totalWidth ? null : x
   }, [getX, dateRef, viewMode, totalWidth])
 
+  // Ligne d'avancement : sommets du tracé, du haut au bas des lignes. Les
+  // tâches sont lues telles qu'affichées (aperçu d'un glisser compris).
+  const sommetsAvancement = useMemo(() => {
+    if (!ligneAvancement || resume || todayOffset == null) return null
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    const pointes = []
+    tasks.forEach((t) => {
+      const idx = rowIndexMap[rowKey('task', t.id)]
+      if (idx == null) return
+      const p = pointageTache(tacheAffichee(t), today, periodes)
+      if (!p) return
+      const haut = rowY(idx)
+      pointes.push({ x: xInstant(p.date, p.fraction, geo), haut, bas: haut + rowHeight })
+    })
+    return sommetsLigneAvancement(todayOffset, 0, totalBodyHeight, pointes)
+  }, [ligneAvancement, resume, todayOffset, tasks, rowIndexMap, tacheAffichee, periodes, geo, rowY, rowHeight, totalBodyHeight])
+
   // Un jalon de fin de barre se dessine au bord droit de son jour, là où la
   // barre s'arrête ; les autres au bord gauche, comme jusqu'ici
   const xJalon = useCallback((j) => (
@@ -2055,6 +2089,27 @@ export function GanttTimeline({
           )
         })()}
 
+        {/* Ligne d'avancement : au-dessus des barres, sous les flèches */}
+        {sommetsAvancement && (
+          <svg style={{
+            position: 'absolute', top: 0, left: 0, zIndex: 25, pointerEvents: 'none',
+            width: totalWidth, height: totalBodyHeight, overflow: 'visible',
+          }}>
+            {/* Liseré blanc : la ligne ressort sur une barre de même teinte */}
+            <polyline
+              points={sommetsAvancement.map(([x, y]) => `${x},${y}`).join(' ')}
+              fill="none" stroke="white" strokeOpacity={0.85}
+              strokeWidth={EPAISSEUR_LIGNE_AVANCEMENT + 2} strokeLinejoin="round"
+            />
+            <polyline
+              points={sommetsAvancement.map(([x, y]) => `${x},${y}`).join(' ')}
+              fill="none" stroke={COULEUR_LIGNE_AVANCEMENT}
+              strokeWidth={EPAISSEUR_LIGNE_AVANCEMENT} strokeDasharray={TIRETS_LIGNE_AVANCEMENT}
+              strokeLinejoin="round" strokeLinecap="butt"
+            />
+          </svg>
+        )}
+
         {/* Today marker */}
         {todayOffset != null && <div style={{
           position: 'absolute', top: 0, bottom: 0, zIndex: 20,
@@ -2261,6 +2316,16 @@ function TaskBarRow({
     : geo.viewMode === 'week' ? geo.weekWidth >= 16
       : geo.dayWidth >= 10
 
+  // Partie foncée : jusqu'à l'endroit atteint en jours ouvrés, comme la
+  // pointe de la ligne d'avancement (un % de la largeur comptait les
+  // week-ends et les fermetures traversées)
+  const largeurAvancement = (() => {
+    if (!(task.avancement > 0)) return 0
+    if (task.avancement >= 100) return width
+    const p = pointAvancement(task, geo.periodes ?? [])
+    return p ? Math.max(0, Math.min(width, xInstant(p.date, p.fraction, geo) - left)) : 0
+  })()
+
   // Barre en cours d'édition (Déplacer / Allonger) : légèrement agrandie et
   // soulevée, comme dans la maquette
   const barTop = enEdition ? Math.max(0, BAR_PAD - 2) : BAR_PAD
@@ -2328,7 +2393,7 @@ function TaskBarRow({
         {task.avancement > 0 && (
           <div style={{
             position: 'absolute', inset: 0, pointerEvents: 'none',
-            width: `${task.avancement}%`, backgroundColor: 'rgba(0,0,0,0.22)',
+            width: largeurAvancement, backgroundColor: 'rgba(0,0,0,0.22)',
             // Même origine que la barre : le masque des pauses s'y applique tel quel
             ...styleMasque(pauses),
           }} />

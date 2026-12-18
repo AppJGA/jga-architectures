@@ -1,6 +1,10 @@
 import { parseDate, formatDateISO, addWorkingDaysBlocked, dernierJourTache } from './types'
 import { buildRowsByZone } from './groupByZone'
 import { resumePlanning } from './resumeLogique'
+import {
+  pointageTache, pointAvancement, sommetsLigneAvancement,
+  COULEUR_LIGNE_AVANCEMENT, EPAISSEUR_LIGNE_AVANCEMENT, TIRETS_LIGNE_AVANCEMENT,
+} from './ligneAvancement'
 import { legendeCouleurs } from './legende'
 import { echapperHtml } from '../../../shared/echapperHtml'
 import {
@@ -247,6 +251,23 @@ function computeBarGeometry(days, dayWidths, debut, duree, periodes = [], granul
   return plageVisible(days, dayWidths, d, dernierJourTache(d, duree, periodes), granularite)
 }
 
+// Position d'un instant (début de `date` plus `fraction` du jour) en % de la
+// largeur du tableau : les colonnes s'étirent toutes du même facteur, une
+// position en % les suit (même règle que les échéances). Ramenée au bord de
+// la plage quand l'instant en sort.
+function mmDansTableau(days, dayWidths, date, fraction = 0) {
+  const idx = indexJour(days, date)
+  if (idx < 0) return LABEL_COL_MM
+  let x = LABEL_COL_MM
+  for (let i = 0; i < Math.min(idx, days.length); i++) x += dayWidths[i]
+  return idx < days.length ? x + fraction * dayWidths[idx] : x
+}
+
+function pourcentDansTableau(days, dayWidths, date, fraction = 0) {
+  const total = LABEL_COL_MM + dayWidths.reduce((a, b) => a + b, 0)
+  return (mmDansTableau(days, dayWidths, date, fraction) / total) * 100
+}
+
 // ─── Bande de jalons ──────────────────────────────────────────────────────────
 //
 // Les jalons occupent une zone dédiée au-dessus du tableau plutôt que d'être
@@ -412,7 +433,7 @@ function buildResumeRow(ligne, days, dayWidths, jalons, ctx) {
 }
 
 function buildTaskRow(task, color, days, dayWidths, jalons, todayStr, ctx, rowInfo) {
-  const { segments = [], periodes = [], zones = [], density, granularite = 'day' } = ctx ?? {}
+  const { segments = [], periodes = [], zones = [], density, granularite = 'day', jourAvancement = null } = ctx ?? {}
   const dens = densityConfig(density)
   // En groupement par zone, une tâche peut n'apparaître que par ses segments
   // (ligne dupliquée) : `showMainBar` et `visibleSegmentIds` viennent alors de
@@ -466,8 +487,17 @@ function buildTaskRow(task, color, days, dayWidths, jalons, todayStr, ctx, rowIn
     : null
   if (mainGeo && mainGeo.widthMm > 0) {
     const avancement = Number(task.avancement) || 0
-    const progressBar = avancement > 0
-      ? `<div style="position:absolute;left:0;top:0;bottom:0;width:${avancement}%;background:rgba(0,0,0,0.22);z-index:2"></div>`
+    // Partie foncée jusqu'à l'endroit atteint en jours ouvrés, comme la
+    // pointe de la ligne d'avancement et comme l'écran
+    let largeurAvancementMm = 0
+    if (avancement >= 100) largeurAvancementMm = mainGeo.widthMm
+    else if (avancement > 0) {
+      const p = pointAvancement(task, periodes)
+      const gaucheMm = mmDansTableau(days, dayWidths, days[mainGeo.startIdx])
+      if (p) largeurAvancementMm = Math.max(0, Math.min(mainGeo.widthMm, mmDansTableau(days, dayWidths, p.date, p.fraction) - gaucheMm))
+    }
+    const progressBar = largeurAvancementMm > 0
+      ? `<div style="position:absolute;left:0;top:0;bottom:0;width:${mmK(largeurAvancementMm)};background:rgba(0,0,0,0.22);z-index:2"></div>`
       : ''
     const labelAvancement = avancement > 0 && avancement < 100
       ? `<span style="margin-left:1.5mm;font-size:5.5pt;color:#9C9591">${avancement}%</span>`
@@ -499,7 +529,13 @@ function buildTaskRow(task, color, days, dayWidths, jalons, todayStr, ctx, rowIn
     ? `<span style="color:#9C9591;font-size:5.5pt;margin-left:1.5mm">${echapperHtml(rowInfo.suffixe)}</span>`
     : ''
 
-  return `<tr>
+  // Ligne d'avancement : l'endroit pointé, lu par le script de la page
+  const pointage = jourAvancement && showMainBar ? pointageTache(task, jourAvancement, periodes) : null
+  const attributPointage = pointage
+    ? ` data-pointage="${pourcentDansTableau(days, dayWidths, pointage.date, pointage.fraction).toFixed(4)}"`
+    : ''
+
+  return `<tr${attributPointage}>
     <td class="plabel">${task.num_tache ? `<span style="color:#9C9591;margin-right:1.5mm">${echapperHtml(task.num_tache)}</span>` : ''}${labelLigne}${suffixe}</td>
     ${cells}
   </tr>`
@@ -512,7 +548,7 @@ function buildHtml({
   segments = [], dependances = [], periodes = [], showDependances = true,
   groupMode = 'lot', density = 'normal',
   texteEntete = '', textePied = '', apercu = false, uneFeuille = true,
-  resume = false,
+  resume = false, ligneAvancement = false,
 }) {
   const dens = densityConfig(density)
   const dStart = parseDate(dateDebut)
@@ -522,7 +558,14 @@ function buildHtml({
   const contentMm = largeurMm - 20 - LABEL_COL_MM
   const dayWidths = computeDayWidths(days, contentMm, viewMode)
   const todayStr = formatDateISO(new Date())
-  const rowCtx = { segments, periodes, zones, density, granularite: viewMode }
+  // Ligne d'avancement : seulement si la date du jour est dans la plage
+  // imprimée (ailleurs, elle désignerait le bord du tableau)
+  const aujourdhui = new Date()
+  aujourdhui.setHours(0, 0, 0, 0)
+  const idxAujourdhui = days.length ? indexJour(days, aujourdhui) : -1
+  const avecLigneAvancement = ligneAvancement && !resume && idxAujourdhui >= 0 && idxAujourdhui < days.length
+  const jourAvancement = avecLigneAvancement ? aujourdhui : null
+  const rowCtx = { segments, periodes, zones, density, granularite: viewMode, jourAvancement }
   const entete = estVide(texteEntete) ? '' : nettoyerHtml(texteEntete)
   const pied = estVide(textePied) ? '' : nettoyerHtml(textePied)
 
@@ -721,7 +764,7 @@ function buildHtml({
 
 <div class="gantt-wrap" id="gw">
   ${bandeEcheances(echeances, largeurTableauMm, COULEUR_ECHEANCE)}
-  <table class="gantt-table" id="gantt-table" data-largeur-mm="${(LABEL_COL_MM + dayWidths.reduce((a, b) => a + b, 0)).toFixed(2)}">
+  <table class="gantt-table" id="gantt-table"${avecLigneAvancement ? ` data-jour-avancement="${pourcentDansTableau(days, dayWidths, aujourdhui).toFixed(4)}"` : ''} data-largeur-mm="${(LABEL_COL_MM + dayWidths.reduce((a, b) => a + b, 0)).toFixed(2)}">
     <colgroup>
       <col class="col-label">
       ${days.map((_, i) => `<col style="width:${mmK(dayWidths[i])}">`).join('')}
@@ -797,6 +840,12 @@ ${pied ? `<div class="texte-pied">${pied}</div>` : ''}
     ${exempleLegendeEcheance(COULEUR_ECHEANCE)}
     Échéance
   </div>
+  ${avecLigneAvancement ? `<div class="leg-item">
+    <svg width="10mm" height="4mm" viewBox="0 0 38 16" style="overflow:visible">
+      <polyline points="6,0 6,4 26,8 6,12 6,16" fill="none" stroke="${COULEUR_LIGNE_AVANCEMENT}" stroke-width="2.5" stroke-dasharray="5 3" stroke-linejoin="round" />
+    </svg>
+    Ligne d’avancement au ${aujourdhui.toLocaleDateString('fr-FR')} (à gauche : retard, à droite : avance)
+  </div>` : ''}
   ${legNoteHtml}
 </div>
 
@@ -899,7 +948,61 @@ function dessinerFleches(blocs) {
     }
   });
 }
-${scriptMiseEnPage({ largeurMm, hauteurMm, uneFeuille, apercu, fleches: 'dessinerFleches' })}
+// Ligne d'avancement de chaque bloc : la date du jour et l'endroit pointé de
+// chaque tâche sont écrits en % du tableau (data-jour-avancement,
+// data-pointage), les lignes mesurées ici, avant toute réduction, comme les
+// flèches. Sur plusieurs feuilles, chacune a sa ligne du haut au bas.
+var sommetsLigneAvancement = ${sommetsLigneAvancement.toString()};
+function dessinerLigneAvancement(blocs) {
+  var NS = 'http://www.w3.org/2000/svg';
+  blocs.forEach(function (b) {
+    var pct = parseFloat(b.table.getAttribute('data-jour-avancement'));
+    if (isNaN(pct) || !b.svg) return;
+    var svg = b.svg;
+    // Au-dessus des barres (z-index 4) : la ligne doit rester visible
+    svg.style.zIndex = '8';
+    svg.style.top = b.table.offsetTop + 'px';
+    svg.setAttribute('height', b.table.offsetHeight);
+    svg.style.height = b.table.offsetHeight + 'px';
+    var tableRect = b.table.getBoundingClientRect();
+    var largeur = tableRect.width;
+    var haut = b.table.tHead ? b.table.tHead.offsetHeight : 0;
+    var pointes = [];
+    var lignes = b.table.querySelectorAll('tbody tr[data-pointage]');
+    for (var i = 0; i < lignes.length; i++) {
+      var r = lignes[i].getBoundingClientRect();
+      pointes.push({
+        x: parseFloat(lignes[i].getAttribute('data-pointage')) / 100 * largeur,
+        haut: r.top - tableRect.top,
+        bas: r.bottom - tableRect.top,
+      });
+    }
+    var sommets = sommetsLigneAvancement(pct / 100 * largeur, haut, b.table.offsetHeight, pointes);
+    var points = sommets.map(function (s) { return s[0] + ',' + s[1]; }).join(' ');
+    // Liseré blanc : la ligne ressort sur une barre de même teinte
+    var lisere = document.createElementNS(NS, 'polyline');
+    lisere.setAttribute('points', points);
+    lisere.setAttribute('fill', 'none');
+    lisere.setAttribute('stroke', 'white');
+    lisere.setAttribute('stroke-opacity', '0.85');
+    lisere.setAttribute('stroke-width', '${EPAISSEUR_LIGNE_AVANCEMENT + 2}');
+    lisere.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(lisere);
+    var ligne = document.createElementNS(NS, 'polyline');
+    ligne.setAttribute('points', points);
+    ligne.setAttribute('fill', 'none');
+    ligne.setAttribute('stroke', '${COULEUR_LIGNE_AVANCEMENT}');
+    ligne.setAttribute('stroke-width', '${EPAISSEUR_LIGNE_AVANCEMENT}');
+    ligne.setAttribute('stroke-dasharray', '${TIRETS_LIGNE_AVANCEMENT}');
+    ligne.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(ligne);
+  });
+}
+function dessinerTraces(blocs) {
+  dessinerFleches(blocs);
+  dessinerLigneAvancement(blocs);
+}
+${scriptMiseEnPage({ largeurMm, hauteurMm, uneFeuille, apercu, fleches: 'dessinerTraces' })}
 </script>
 </body>
 </html>`

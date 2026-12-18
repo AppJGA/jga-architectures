@@ -170,8 +170,35 @@ describe('pages produites', () => {
     assert.match(scripts(html), /setProperty\('--k'/)
   })
 
-  test('le chantier trace ses flèches feuille par feuille', () => {
-    assert.match(scripts(htmlApercuChantier(paramsChantier())), /fleches: dessinerFleches/)
+  test('le chantier trace ses flèches et sa ligne d’avancement feuille par feuille', () => {
+    const script = scripts(htmlApercuChantier(paramsChantier()))
+    assert.match(script, /fleches: dessinerTraces/)
+    assert.match(script, /dessinerFleches\(blocs\);\s*dessinerLigneAvancement\(blocs\);/)
+  })
+
+  test('ligne d’avancement : date du jour et pointes écrites en % du tableau', () => {
+    const decale = (jours) => {
+      const d = new Date()
+      d.setHours(0, 0, 0, 0)
+      d.setDate(d.getDate() + jours)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+    // Commencée il y a une semaine, rien de fait : en retard, donc pointée
+    const tache = { id: 't1', nom: 'Maçonnerie', debut: decale(-7), duree: 10, avancement: 0, lot_id: null }
+    const params = paramsChantier({ tasks: [tache], dateDebut: decale(-21), dateFin: decale(21) })
+
+    const avec = htmlApercuChantier({ ...params, ligneAvancement: true })
+    assert.match(avec, /data-jour-avancement="[\d.]+"/)
+    assert.match(avec, /<tr data-pointage="[\d.]+">/)
+    assert.match(avec, /Ligne d’avancement au /)
+
+    const sans = htmlApercuChantier(params)
+    assert.ok(!sans.includes('data-jour-avancement='))
+    assert.ok(!sans.includes('data-pointage='))
+
+    // Hors de la plage imprimée, ou en résumé : pas de ligne
+    assert.ok(!htmlApercuChantier({ ...params, ligneAvancement: true, dateDebut: decale(30), dateFin: decale(60) }).includes('data-jour-avancement='))
+    assert.ok(!htmlApercuChantier({ ...params, ligneAvancement: true, resume: true }).includes('data-jour-avancement='))
   })
 
   test('le PDF imprimé, lui, ouvre l’impression', () => {

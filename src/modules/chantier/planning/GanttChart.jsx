@@ -15,6 +15,7 @@ import {
 } from './propagation'
 import { buildRowsByZone } from './groupByZone'
 import { resumePlanning } from './resumeLogique'
+import { COULEUR_LIGNE_AVANCEMENT } from './ligneAvancement'
 import { exporterPlanningChantierExcel } from './exportPlanningChantierExcel'
 import { trierZones } from '../../../shared/hooks/ordreZones'
 import { useUndoRedo } from '../../../shared/hooks/useUndoRedo'
@@ -134,6 +135,14 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
   useEffect(() => {
     localStorage.setItem(`planning-resume-${affaireId}`, vueResume ? '1' : '0')
   }, [vueResume, affaireId])
+
+  // Ligne d'avancement (ligne de pointage), éteinte par défaut
+  const [ligneAvancement, setLigneAvancement] = useState(
+    () => localStorage.getItem(`planning-ligne-avancement-${affaireId}`) === '1'
+  )
+  useEffect(() => {
+    localStorage.setItem(`planning-ligne-avancement-${affaireId}`, ligneAvancement ? '1' : '0')
+  }, [ligneAvancement, affaireId])
 
   const [viewMode, setViewMode] = useState(
     () => localStorage.getItem(`planning-view-mode-${affaireId}`) ?? 'day'
@@ -1387,6 +1396,7 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
             rowHeight={rowHeight}
             showConnections={showConnections && !lignesResume}
             resume={lignesResume}
+            ligneAvancement={ligneAvancement && !lignesResume}
             jalons={jalonsAffiches}
             peutAccrocher={peutAccrocher}
             onJalonModif={handleJalonModif}
@@ -1504,6 +1514,46 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
                 {vueResume
                   ? `Une barre par ${groupMode === 'zone' && zones.length > 0 ? 'zone' : 'lot'}, sur ses périodes d’activité. Consultation seule : repassez en Détail pour modifier.`
                   : 'Toutes les tâches, modifiables.'}
+              </p>
+            </div>
+
+            {/* ── Ligne d'avancement ── */}
+            <div style={{ marginBottom: 24 }}>
+              <label style={{
+                display: 'flex', alignItems: 'center', gap: 10, fontSize: 12,
+                color: vueResume ? '#C9C4C0' : '#1F1B17',
+                cursor: vueResume ? 'default' : 'pointer',
+              }}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={ligneAvancement}
+                  disabled={vueResume}
+                  onClick={() => setLigneAvancement((v) => !v)}
+                  style={{
+                    width: 34, height: 20, borderRadius: 10, border: 'none', padding: 2,
+                    flexShrink: 0, position: 'relative',
+                    background: ligneAvancement && !vueResume ? COULEUR_LIGNE_AVANCEMENT : '#D6D0CA',
+                    cursor: vueResume ? 'default' : 'pointer', transition: 'background 0.15s',
+                  }}
+                >
+                  <span style={{
+                    display: 'block', width: 16, height: 16, borderRadius: '50%', background: 'white',
+                    transform: ligneAvancement && !vueResume ? 'translateX(14px)' : 'none',
+                    transition: 'transform 0.15s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+                  }} />
+                </button>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
+                    <polyline points="4,0 4,3 14,6 4,9 4,12" fill="none" stroke={vueResume ? '#C9C4C0' : COULEUR_LIGNE_AVANCEMENT} strokeWidth="2" strokeDasharray="3 2" />
+                  </svg>
+                  Ligne d’avancement
+                </span>
+              </label>
+              <p style={{ fontSize: 11, color: '#9C9591', marginTop: 6, lineHeight: 1.4 }}>
+                {vueResume
+                  ? 'Seulement en vue Détail : elle pointe l’avancement de chaque tâche.'
+                  : 'Part de la date du jour et pointe l’avancement réel de chaque tâche : à gauche en retard, à droite en avance.'}
               </p>
             </div>
 
@@ -1822,6 +1872,7 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
         open={showExportModal}
         onClose={() => setShowExportModal(false)}
         resume={vueResume}
+        ligneAvancement={ligneAvancement}
         lots={lots}
         tasks={sortedTasks}
         jalons={jalons}

@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { FileDown, X } from 'lucide-react'
 import { parseDate, formatDateISO, addWorkingDays } from './types'
 import { generatePlanningChantierPdf, htmlApercuChantier, intervallesTache } from './generatePlanningChantierPdf'
+import { COULEUR_LIGNE_AVANCEMENT } from './ligneAvancement'
 import { SectionTextesPdf } from '../../../shared/planning/export/SectionTextesPdf'
 import { ApercuPlanning } from '../../../shared/planning/export/ApercuPlanning'
 import { ChoixFeuilles } from '../../../shared/planning/export/ChoixFeuilles'
@@ -82,7 +83,7 @@ const TEXTES_VIDES = { entete: '', pied: '' }
 export function ExportPdfModal({
   open, onClose, lots = [], tasks = [], jalons = [], affaire = {},
   zones = [], colorMode = 'lot', viewMode = 'day', groupMode = 'lot', rowHeight = 36,
-  resume = false, onExportExcel,
+  resume = false, ligneAvancement = false, onExportExcel,
   segments = AUCUN, dependances = [], periodes = AUCUN,
 }) {
   const computed = useMemo(() => computeRange(tasks, segments, periodes), [tasks, segments, periodes])
@@ -108,6 +109,7 @@ export function ExportPdfModal({
   const [exportViewMode,  setExportViewMode]  = useState(viewMode ?? 'day')
   const [exportDependances, setExportDependances] = useState(true)
   const [exportResume, setExportResume] = useState(resume)
+  const [exportLigneAvancement, setExportLigneAvancement] = useState(ligneAvancement)
   const [exportGroupMode, setExportGroupMode] = useState(groupMode ?? 'lot')
   const [exportDensity, setExportDensity] = useState(() => densityFromRowHeight(rowHeight))
   // Textes relus à chaque ouverture : l'éditeur n'est rempli qu'à ce moment-là
@@ -131,7 +133,8 @@ export function ExportPdfModal({
     setExportGroupMode(groupMode ?? 'lot')
     setExportDensity(densityFromRowHeight(rowHeight))
     setExportResume(resume)
-  }, [open, computed, colorMode, viewMode, groupMode, rowHeight, resume])
+    setExportLigneAvancement(ligneAvancement)
+  }, [open, computed, colorMode, viewMode, groupMode, rowHeight, resume, ligneAvancement])
 
   const { totalDays, totalWeeks } = useMemo(() => {
     if (!dateDebut || !dateFin) return { totalDays: 0, totalWeeks: 0 }
@@ -196,10 +199,12 @@ export function ExportPdfModal({
     textePied: textes.pied,
     uneFeuille,
     resume: exportResume,
+    ligneAvancement: exportLigneAvancement && !exportResume,
   }), [
     tachesInPeriod, lots, jalons, affaire, dateDebut, dateFin, headerDebut, headerFin,
     finalFormat.w, finalFormat.h, zones, exportColorMode, exportViewMode, segments,
     dependances, periodes, exportDependances, exportGroupMode, exportDensity, textes, uneFeuille, exportResume,
+    exportLigneAvancement,
   ])
 
   const handleGenerate = () => {
@@ -529,6 +534,21 @@ export function ExportPdfModal({
                 style={{ width: 14, height: 14, cursor: 'pointer', accentColor: '#E8602C' }}
               />
               Afficher les chemins critiques
+            </label>
+
+            <label style={{
+              display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, marginTop: 8,
+              cursor: exportResume ? 'default' : 'pointer',
+              color: exportResume ? '#C9C4C0' : '#5E5854',
+            }}>
+              <input
+                type="checkbox"
+                checked={exportLigneAvancement && !exportResume}
+                disabled={exportResume}
+                onChange={e => setExportLigneAvancement(e.target.checked)}
+                style={{ width: 14, height: 14, cursor: exportResume ? 'default' : 'pointer', accentColor: COULEUR_LIGNE_AVANCEMENT }}
+              />
+              Afficher la ligne d’avancement{exportResume ? ' (vue Détail seulement)' : ''}
             </label>
           </div>
 

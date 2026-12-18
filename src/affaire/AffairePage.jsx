@@ -11,7 +11,7 @@ import { CollabModal } from './CollabModal'
 import { phasesPour, getAllModules } from '../modules/manifest'
 import { chargerTodo } from '../modules/etude/todo/todoDonnees'
 import { resumeTuile } from '../modules/etude/todo/todoLogique'
-import { PHASES_AFFAIRE, periodeAffaire, libellePhase, variablesPhase, phasesDuTableau } from './phaseAffaire'
+import { PHASES_AFFAIRE, periodeAffaire, libellePhase, variablesPhase, phasesDuTableau, placerModulesSuiveurs } from './phaseAffaire'
 
 import { AffaireFormModal } from '../dashboard/AffaireFormModal'
 import { ContactsAffaire } from './ContactsAffaire'
@@ -534,9 +534,9 @@ function ModuleItem({ mod, phaseColor, affaireId, isActive }) {
   )
 }
 
-function ModulesSidebar({ affaireId, moduleId }) {
+function ModulesSidebar({ affaireId, moduleId, phase }) {
   const { estAgence } = useAuth()
-  const phasesVues = phasesPour(estAgence)
+  const phasesVues = placerModulesSuiveurs(phasesPour(estAgence), phase)
   const navigate = useNavigate()
 
   const [collapsed, setCollapsed] = useState(() => {
@@ -1011,7 +1011,7 @@ function AffaireOverview({ affaire, stats, affaireId, onEdit, onGererContacts, v
   const navigate = useNavigate()
   const { estAgence } = useAuth()
   // Seulement la phase en cours : la colonne de gauche garde tous les modules
-  const phasesVues = phasesDuTableau(phasesPour(estAgence), affaire?.phase)
+  const phasesVues = phasesDuTableau(placerModulesSuiveurs(phasesPour(estAgence), affaire?.phase), affaire?.phase)
 
   // Rang de départ de chaque phase dans la suite des décalages d'entrée, pour
   // qu'ils courent d'une section à l'autre au lieu de redémarrer à chaque phase.
@@ -1252,7 +1252,7 @@ export function AffairePage() {
         <InfoBandeau affaire={affaire} />
 
         <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-          <ModulesSidebar affaireId={affaireId} moduleId={moduleId} />
+          <ModulesSidebar affaireId={affaireId} moduleId={moduleId} phase={affaire?.phase} />
           <main style={{
             flex: 1,
             overflowY: activeModule?.layout === 'fullbleed' ? 'hidden' : 'auto',

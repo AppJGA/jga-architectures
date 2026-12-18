@@ -56,3 +56,19 @@ export function phasesDuTableau(phases, phase) {
   const retenues = phases.filter((p) => p.id === periodeAffaire(phase))
   return retenues.length > 0 ? retenues : phases
 }
+
+/**
+ * Les modules qui suivent l'affaire (`suitPhase` : pièces écrites, to-do
+ * list) passent, à la fin de sa liste, sous la phase en cours de l'affaire —
+ * étude ou chantier —, et seulement là (demande de l'agence : en vue, sans
+ * doublon). Colonne de gauche et tableau de bord passent par ici.
+ */
+export function placerModulesSuiveurs(phases, phase) {
+  const periode = periodeAffaire(phase)
+  const suiveurs = phases.flatMap((p) => p.modules.filter((m) => m.suitPhase))
+  if (suiveurs.length === 0 || !phases.some((p) => p.id === periode)) return phases
+  return phases.map((p) => {
+    const fixes = p.modules.filter((m) => !m.suitPhase)
+    return { ...p, modules: p.id === periode ? [...fixes, ...suiveurs] : fixes }
+  })
+}

@@ -1,17 +1,9 @@
 import { lazy } from 'react'
 
-// La to-do list suit toute la mission, de l'esquisse à la réception : même
-// module dans les deux phases, chargé une seule fois
-const TodoModule = lazy(() => import('./etude/todo'))
-const TODO = {
-  id: 'todo',
-  label: 'To-do list',
-  icon: 'CheckSquare',
-  path: 'todo',
-  component: TodoModule,
-  enabled: true,
-  description: 'Mission phase par phase, tâches du quotidien, contenu des plans',
-}
+// `suitPhase` : module utile de l'esquisse à la réception (pièces écrites,
+// to-do list). Déclaré une fois, il s'affiche sous la phase en cours de
+// l'affaire seulement, étude ou chantier (`placerModulesSuiveurs`,
+// affaire/phaseAffaire.js) : visible là où l'on travaille, jamais en double.
 
 export const phases = [
   {
@@ -46,6 +38,7 @@ export const phases = [
         component: lazy(() => import('./etude/pieces-ecrites')),
         enabled: true,
         description: 'CCTP découpés en articles, cherchables au bureau et en visite',
+        suitPhase: true,
       },
       {
         // Plans de l'existant, pièces repérées ; visite enregistrée et export
@@ -58,7 +51,16 @@ export const phases = [
         enabled: true,
         description: 'Plans de l’existant, pièces repérées, visite enregistrée',
       },
-      TODO,
+      {
+        id: 'todo',
+        label: 'To-do list',
+        icon: 'CheckSquare',
+        path: 'todo',
+        component: lazy(() => import('./etude/todo')),
+        enabled: true,
+        description: 'Mission phase par phase, tâches du quotidien, contenu des plans',
+        suitPhase: true,
+      },
     ],
   },
   {
@@ -92,9 +94,11 @@ export const phases = [
         // Les plans de l'affaire (ceux que les visites annotent) et tous les
         // autres documents, rangés dans des dossiers libres et consultés sur
         // la tablette en réunion, même sans réseau (migration 095)
+        // Icône des plans : c'est surtout eux qu'on y range, et le module se
+        // distingue ainsi des pièces écrites (demande de l'agence)
         id: 'documents',
         label: 'Documents',
-        icon: 'FileText',
+        icon: 'Map',
         path: 'documents',
         component: lazy(() => import('./chantier/documents')),
         enabled: true,
@@ -152,7 +156,6 @@ export const phases = [
         layout: 'fullbleed',
         description: 'Plus et moins-values, situations de travaux',
       },
-      TODO,
     ],
   },
 ]

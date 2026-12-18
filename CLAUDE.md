@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2136 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2138 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -87,7 +87,11 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
 - **Phase de l'affaire** (`src/affaire/phaseAffaire.js`, testé) : la phase
   fine (ESQ… Chantier, Livrée) se réduit à une période, étude ou chantier
   (livrée = chantier). Le tableau de bord n'affiche que les tuiles de cette
-  période (`phasesDuTableau` ; la colonne de gauche garde tout), et la page
+  période (`phasesDuTableau` ; la colonne de gauche garde tout). Les modules
+  marqués `suitPhase` au manifeste (pièces écrites, to-do list, demande de
+  l'agence, 2026-12-18) ne sont déclarés qu'une fois et se rangent, dans la
+  colonne comme au tableau de bord, sous la période en cours
+  (`placerModulesSuiveurs`) : jamais en double. Et la page
   pose des variables CSS `--affaire-accent*` (orange à l'étude, vert au
   chantier) que tout le cadre lit : un élément du cadre de l'affaire prend
   `var(--affaire-accent)`, pas `--jga-orange`. Un composant aussi utilisé
@@ -374,7 +378,7 @@ création avec reprise de la visite précédente) et `useCompteRendu` (un CR).
   émis gardent la leur, et un plan ou une version qu'ils affichent ne se
   supprime pas. La visionneuse (`VisionneusePlan.jsx`) garde ses calculs de
   zoom dans `plansLogique.js`.
-  **Module « Documents »** (phase chantier, `src/modules/chantier/documents/`,
+  **Module « Documents »** (phase chantier, icône des plans `Map` dans la colonne — demande de l'agence, pour le distinguer des pièces écrites, `src/modules/chantier/documents/`,
   migration 095, ancien module « Plans » — `/plans` redirige vers
   `/documents?dossier=plans`, `RedirectionPlans`) : les plans **et tous les
   autres documents** de l'affaire (fiches produits, attestations…), rangés
@@ -621,7 +625,7 @@ création avec reprise de la visite précédente) et `useCompteRendu` (un CR).
 ## Pièces écrites (`src/modules/etude/pieces-ecrites/`)
 
 CCTP et DPGF des bureaux d'études, importés en PDF (et Excel pour les DPGF),
-découpés en articles ou en lignes et cherchables — au bureau (module, partie Étude) et en visite (bouton « CCTP »
+découpés en articles ou en lignes et cherchables — au bureau (module rangé sous la phase en cours, `suitPhase`) et en visite (bouton « CCTP »
 du mode Visite, hors ligne). Conception :
 `docs/superpowers/specs/2026-10-06-pieces-ecrites-design.md`. **Aucune IA.**
 
@@ -1400,8 +1404,9 @@ lot 1 : `docs/superpowers/plans/2026-11-17-etat-des-lieux-lot1-preparer.md`.
 
 ## To-do list (`src/modules/etude/todo/`)
 
-Conception : `docs/superpowers/specs/2026-10-09-todo-list-design.md`. Même
-module dans les deux phases du manifeste (objet `TODO`, un seul `lazy`).
+Conception : `docs/superpowers/specs/2026-10-09-todo-list-design.md`. Déclaré
+une fois au manifeste, `suitPhase` : rangé sous la phase en cours de
+l'affaire (`placerModulesSuiveurs`), étude puis chantier.
 Trois onglets : **À faire** en premier, encadré de couleur et ouvert
 d'office (le plus consulté, à la demande de l'agence ; code `quotidien` dans
 les liens) — tâches avec personne chargée, échéance, retards en rouge —,

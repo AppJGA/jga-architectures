@@ -188,3 +188,10 @@ export function IconeEtatDesLieux(props) {
   const masque = useMasque()
   return <Icone {...props}><defs><mask id={masque}><rect width="64" height="64" fill="#fff" stroke="none"/><circle cx="50" cy="50" r="15" fill="#000" stroke="none"/></mask></defs><g mask={`url(#${masque})`}><rect x="6" y="8" width="50" height="44" rx="3"/><path d="M32 8v10M32 25v8M6 33h8M22 33h18"/><path d="M22 33v-8a8 8 0 0 0-8 8"/><circle cx="18" cy="17" r="4.5"/><path d="M15.6 14.6l4.8 4.8M20.4 14.6l-4.8 4.8"/><circle cx="44" cy="20" r="2.2" fill="currentColor" stroke="none"/><path d="M11 45h18M11 42v6M29 42v6"/></g><circle cx="47" cy="47" r="8"/><path d="M52.8 52.8l6.2 6.2"/></Icone>
 }
+
+// Vie du chantier (CR, migration 098) : grue et bâtiment qui monte, appareil
+// photo en médaillon — dessinée le 2026-12-18 dans le trait des autres
+export function IconeVieChantier(props) {
+  const masque = useMasque()
+  return <Icone {...props}><defs><mask id={masque}><rect width="64" height="64" fill="#fff" stroke="none"/><circle cx="50" cy="50" r="15" fill="#000" stroke="none"/></mask></defs><g mask={`url(#${masque})`}><path d="M4 56h56"/><path d="M14 56V12"/><path d="M8 12h34"/><path d="M10 12l4-6 4 6"/><path d="M36 12v9"/><path d="M33 21h6v4h-6z"/><path d="M22 56V32h20v24"/><path d="M22 44h20"/><path d="M28 38h2M34 38h2M28 50h2"/></g><rect x="40" y="44" width="20" height="13" rx="2.5"/><path d="M45.5 44l2-3h5l2 3"/><circle cx="50" cy="50.5" r="3.6"/></Icone>
+}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useContext, useMemo } from 'react'
-import { Search, Plus, Camera, Images, MapPin, Pencil, MoreHorizontal, WifiOff, AlertTriangle, X, LogOut, Lock, RefreshCw, CornerDownRight } from 'lucide-react'
-import { IconeFtm, IconeAvancement, IconePresence, IconeSuite, IconeDocuments } from '../../../shared/icones/IconesAffaire'
+import { Search, Plus, Camera, MapPin, Pencil, MoreHorizontal, WifiOff, AlertTriangle, X, LogOut, Lock, RefreshCw, CornerDownRight } from 'lucide-react'
+import { IconeFtm, IconeAvancement, IconePresence, IconeSuite, IconeDocuments, IconeVieChantier } from '../../../shared/icones/IconesAffaire'
 import { FILTRES_VISITE, filtreVisite, groupesVisite, compteursVisite } from './visiteLogique'
 import { STATUTS, infosStatut, estEnRetard, libelleZone, peutModifierRemarque, auteurExterieur, miseEnForme, COULEUR_SURLIGNE } from './crLogique'
 import { useCr } from './CrContexte'
@@ -543,7 +543,7 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
           {/* Vie du chantier (migration 098) : à part des remarques, comme au tableau de bord */}
           {(acces.vieChantier || sectionVieChantier(toutesSections)) && (
             <button type="button" onClick={() => setPanneau({ type: 'vie' })} style={bouton()} title="Photos et avancement général de la visite">
-              <Images size={20} /> Vie du chantier{nbEntreesVie > 0 ? ` (${nbEntreesVie})` : ''}
+              <IconeVieChantier size={22} /> Vie du chantier{nbEntreesVie > 0 ? ` (${nbEntreesVie})` : ''}
             </button>
           )}
           <button type="button" onClick={onTerminer} style={bouton('#1F1B17', 'white')}>

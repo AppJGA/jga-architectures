@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import {
   ArrowRight, ChevronRight, Lock, RotateCcw, Pencil,
-  AlertTriangle, X, Images,
+  AlertTriangle, X,
 } from 'lucide-react'
 import {
-  IconeVisitesChantier, IconeTablette, IconeOrdinateur, IconeEmission, IconePlans, IconeRobot, IconeAvancement, IconePresence, IconeExportPdf, IconeGeneralites, IconeRemarques, IconeOrganisation,
+  IconeVisitesChantier, IconeTablette, IconeOrdinateur, IconeEmission, IconePlans, IconeRobot, IconeAvancement, IconePresence, IconeExportPdf, IconeGeneralites, IconeRemarques, IconeOrganisation, IconeVieChantier,
 } from '../../../shared/icones/IconesAffaire'
 import { useEnregistrementsDisponibles } from './enregistrement/useEnregistrementVisite'
 import { ListeEnregistrements } from './enregistrement/PanneauEnregistrements'
@@ -90,7 +90,7 @@ const VUES = [
     id: 'vie',
     label: 'Vie du chantier',
     description: 'Photos et avancement général\nde la visite',
-    icon: Images,
+    icon: IconeVieChantier,
     couleur: COULEUR_VIE_CHANTIER,
     fondClair: 'rgba(46,110,158,0.10)',
   },

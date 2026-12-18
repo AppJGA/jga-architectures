@@ -172,7 +172,7 @@ export function OngletSituations({ suivi, tvaAffaire, lectureSeule, ajouterSitua
           <thead>
             <tr>
               <th style={{ ...TH, ...COLLE, zIndex: 2 }}>Lot / Entreprise</th>
-              <th style={TH} title="Marché de base + travaux supplémentaires non refusés">Marché actualisé HT</th>
+              <th style={TH} title="Marché de base + travaux supplémentaires non refusés">Marché HT</th>
               {colonnes.map(s => (
                 <th key={s.id} style={{ ...TH, cursor: lectureSeule ? 'default' : 'pointer' }}
                   onClick={lectureSeule ? undefined : () => setFenetre(s)}

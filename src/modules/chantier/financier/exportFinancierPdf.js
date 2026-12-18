@@ -281,7 +281,7 @@ function blocSituations(suivi, options) {
   ${colonnes.length === 0 ? '<p class="note">Aucune situation saisie.</p>' : ''}
   <table>
     <thead><tr>
-      <th>Lot / Entreprise</th><th class="m">Marché actualisé HT</th>${entetesSituations}
+      <th>Lot / Entreprise</th><th class="m">Marché HT</th>${entetesSituations}
       <th class="m">Cumul HT</th><th class="m">% facturé</th>${avancement ? '<th class="m">Avancement planning</th>' : ''}
       <th class="m">Reste HT</th>${retenue ? '<th class="m">Retenue prélevée</th>' : ''}
     </tr></thead>

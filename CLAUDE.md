@@ -321,9 +321,13 @@ création avec reprise de la visite précédente) et `useCompteRendu` (un CR).
   numéro (la 098 retire la numérotation du déclencheur pour cette section),
   texte facultatif si photos. **Repart à vide à chaque visite**, pas même un
   rappel de la précédente (choix de l'agence) : `preparerReprise` écarte la
-  section, donc ses entrées et leurs photos. Partie `PartieVieChantier`, en
-  tête du mode Visite (hors des filtres) et de l'éditeur de bureau ;
-  `PanneauRemarque` reçoit `vieChantier` (texte, dictée, photos, zone).
+  section, donc ses entrées et leurs photos. **À part des remarques**
+  (demande de l'agence, pour l'atteindre plus vite) : page `VueVieChantier`,
+  tuile « Vie du chantier » du tableau de bord de la visite (après
+  Avancement, vue `vie`) et bouton de la barre du mode Visite (panneau,
+  `occupe` pendant la saisie pour qu'Échap ne ferme que celle-ci) — ni dans
+  l'éditeur des remarques ni dans leur liste ; `PanneauRemarque` reçoit
+  `vieChantier` (texte, dictée, photos, zone).
   `CrDetail` passe `sectionsRemarques` (`sansVieChantier`) à tout ce qui
   compte, filtre ou propose (accueil, éditeur, mode Visite, IA) et
   `toutesSections` à la partie ; les points en cours de la liste des visites
@@ -468,7 +472,7 @@ création avec reprise de la visite précédente) et `useCompteRendu` (un CR).
   existe (message), plans non rangeables.
 - **Tableau de bord d'une visite** (`CrAccueil`, dans `CrDetail.jsx`) : le
   bloc Remarques en tête, puis les tuiles dans l'ordre voulu par l'agence —
-  Présences, Avancement, Prochaine visite, Enregistrement, Plans, Généralités — **toujours trois
+  Présences, Avancement, Vie du chantier, Prochaine visite, Enregistrement, Plans, Généralités — **toujours trois
   par rangée**, seule leur largeur suit l'écran. L'export PDF est
   un bloc à part en bas (`BlocExport`) : c'est l'aboutissement du CR.
   Numéro, date et rédacteur se modifient par le **crayon** à côté du titre

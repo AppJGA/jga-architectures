@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useContext, useMemo } from 'react'
-import { Search, Plus, Camera, MapPin, Pencil, MoreHorizontal, WifiOff, AlertTriangle, X, LogOut, Lock, RefreshCw, CornerDownRight } from 'lucide-react'
+import { Search, Plus, Camera, Images, MapPin, Pencil, MoreHorizontal, WifiOff, AlertTriangle, X, LogOut, Lock, RefreshCw, CornerDownRight } from 'lucide-react'
 import { IconeFtm, IconeAvancement, IconePresence, IconeSuite, IconeDocuments } from '../../../shared/icones/IconesAffaire'
 import { FILTRES_VISITE, filtreVisite, groupesVisite, compteursVisite } from './visiteLogique'
 import { STATUTS, infosStatut, estEnRetard, libelleZone, peutModifierRemarque, auteurExterieur, miseEnForme, COULEUR_SURLIGNE } from './crLogique'
@@ -26,7 +26,8 @@ import { styleProposition } from './enregistrement/styleProposition'
 import { useGlisserRemarque } from './useGlisserRemarque'
 import { PoigneeGlisser, BandeDepot } from './GlisserRemarque'
 import { peutGlisser } from './glisserLogique'
-import { PartieVieChantier } from './VieChantier'
+import { VueVieChantier } from './VieChantier'
+import { sectionVieChantier, entreesVieChantier } from './vieChantierLogique'
 
 // ─── Mode Visite ─────────────────────────────────────────────────────────────
 //
@@ -378,6 +379,10 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
   const [recherche, setRecherche] = useState('')
   const [panneau, setPanneau] = useState(null)
   const [surbrillance, setSurbrillance] = useState(null)
+  // Fenêtre de saisie ouverte par-dessus le panneau de la Vie du chantier :
+  // Échap ne doit fermer qu'elle
+  const [saisieVie, setSaisieVie] = useState(false)
+  const nbEntreesVie = entreesVieChantier(sectionVieChantier(toutesSections)).length
   const champRecherche = useRef(null)
   const enLigne = useEnLigne()
   const acces = useCr()
@@ -535,6 +540,12 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
           <button type="button" onClick={() => setPanneau({ type: 'avancement' })} style={bouton()}>
             <IconeAvancement size={22} /> Avancement
           </button>
+          {/* Vie du chantier (migration 098) : à part des remarques, comme au tableau de bord */}
+          {(acces.vieChantier || sectionVieChantier(toutesSections)) && (
+            <button type="button" onClick={() => setPanneau({ type: 'vie' })} style={bouton()} title="Photos et avancement général de la visite">
+              <Images size={20} /> Vie du chantier{nbEntreesVie > 0 ? ` (${nbEntreesVie})` : ''}
+            </button>
+          )}
           <button type="button" onClick={onTerminer} style={bouton('#1F1B17', 'white')}>
             <LogOut size={17} /> Terminer
           </button>
@@ -589,8 +600,6 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
             setFiltre('toutes'); setDestinataire(''); setZone(''); setRecherche('')
             montrer(aValider[0].id)
           }} />
-          {/* Vie du chantier (migration 098) : en tête, hors des filtres des remarques */}
-          <PartieVieChantier sections={toutesSections} cr={cr} zones={zones} ops={ops} lectureSeule={lectureSeule} grand />
           {groupes.length === 0 && (
             <p style={{ textAlign: 'center', fontSize: 15, color: '#5E5854', padding: '48px 0' }}>
               {compteurs.total === 0 ? 'Aucune remarque pour l’instant.' : 'Aucune remarque ne correspond à ce filtre.'}
@@ -692,6 +701,11 @@ export function ModeVisite({ cr, affaire = null, convocations = new Map(), secti
             </p>
           )}
           <RecherchePieces pieces={pieces.pieces} articles={pieces.articles} lignes={pieces.lignes} grand autoFocus />
+        </Panneau>
+      )}
+      {panneau?.type === 'vie' && (
+        <Panneau titre="Vie du chantier" occupe={saisieVie} onFermer={() => setPanneau(null)}>
+          <VueVieChantier sections={toutesSections} cr={cr} zones={zones} ops={ops} lectureSeule={lectureSeule} grand onSaisie={setSaisieVie} />
         </Panneau>
       )}
       {panneau?.type === 'presences' && (

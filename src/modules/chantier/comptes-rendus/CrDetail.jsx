@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import {
   ArrowRight, ChevronRight, Lock, RotateCcw, Pencil,
-  AlertTriangle, X,
+  AlertTriangle, X, Images,
 } from 'lucide-react'
 import {
   IconeVisitesChantier, IconeTablette, IconeOrdinateur, IconeEmission, IconePlans, IconeRobot, IconeAvancement, IconePresence, IconeExportPdf, IconeGeneralites, IconeRemarques, IconeOrganisation,
@@ -32,7 +32,8 @@ import { compterPresents, FAMILLES_STATUT, infosStatut, estEnRetard } from './cr
 import { CrContexte } from './CrContexte'
 import { PhotosContexte } from './usePhotosRemarque'
 import { ordonnerParties, numeroterParties } from './remarquesLogique'
-import { sansVieChantier } from './vieChantierLogique'
+import { sansVieChantier, sectionVieChantier, entreesVieChantier } from './vieChantierLogique'
+import { VueVieChantier, COULEUR_VIE_CHANTIER } from './VieChantier'
 import { GeneralitesVue } from './GeneralitesVue'
 import { generalitesAImprimer, normaliserGeneralites } from './generalitesLogique'
 import { useGeneralites } from '../../../shared/hooks/useGeneralites'
@@ -84,6 +85,14 @@ const VUES = [
     icon: IconeRemarques,
     couleur: '#2A8A4E',
     fondClair: 'rgba(42,138,78,0.12)',
+  },
+  {
+    id: 'vie',
+    label: 'Vie du chantier',
+    description: 'Photos et avancement général\nde la visite',
+    icon: Images,
+    couleur: COULEUR_VIE_CHANTIER,
+    fondClair: 'rgba(46,110,158,0.10)',
   },
   {
     id: 'plans',
@@ -172,7 +181,7 @@ function TuileVue({ vue, titre, sousTitre, onClick }) {
   )
 }
 
-function CrAccueil({ cr, affaire, presences, sections, onNavigate, onEmettre, onVisite, onModifier, peutModifier, nbPlans, nbPastilles, avancement, nbPartiesGeneralites, enregistrements }) {
+function CrAccueil({ cr, affaire, presences, sections, onNavigate, onEmettre, onVisite, onModifier, peutModifier, nbPlans, nbPastilles, avancement, nbPartiesGeneralites, enregistrements, vieChantier }) {
   const [survolEditeur, setSurvolEditeur] = useState(false)
   const dateLabel = cr.date_reunion
     ? new Date(cr.date_reunion + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -196,6 +205,7 @@ function CrAccueil({ cr, affaire, presences, sections, onNavigate, onEmettre, on
   const vueAvancement = VUES.find(v => v.id === 'avancement')
   const vueGeneralites = VUES.find(v => v.id === 'generalites')
   const vueEnregistrements = VUES.find(v => v.id === 'enregistrements')
+  const vueVie = VUES.find(v => v.id === 'vie')
 
   return (
     <div>
@@ -353,6 +363,18 @@ function CrAccueil({ cr, affaire, presences, sections, onNavigate, onEmettre, on
           sousTitre={avancement ? `${avancement.realise}% réalisé · prévu ${avancement.prevu}%` : 'Planning non renseigné'}
           onClick={() => onNavigate('avancement')}
         />
+        {/* Vie du chantier (migration 098) : à part des remarques, à la
+            demande de l'agence, pour l'atteindre plus vite */}
+        {vieChantier && (
+          <TuileVue
+            vue={vueVie}
+            titre="Vie du chantier"
+            sousTitre={vieChantier.entrees === 0
+              ? 'Photos et avancement de la visite'
+              : `${vieChantier.entrees} entrée${vieChantier.entrees > 1 ? 's' : ''} · ${vieChantier.photos} photo${vieChantier.photos > 1 ? 's' : ''}`}
+            onClick={() => onNavigate('vie')}
+          />
+        )}
         <TuileVue
           vue={vueOrga}
           titre="Prochaine visite"
@@ -806,6 +828,12 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
   if (loading || !cr) return <Spinner />
 
   const vueMeta = VUES.find(v => v.id === activeView)
+  // Tuile de la Vie du chantier : seulement si la base la connaît (098)
+  const sectionVie = sectionVieChantier(sections)
+  const idsVie = new Set(entreesVieChantier(sectionVie).map(e => e.id))
+  const resumeVie = (vieChantierDisponible || sectionVie)
+    ? { entrees: idsVie.size, photos: photos.filter(p => idsVie.has(p.remarque_id)).length }
+    : null
 
   // Propositions de l'IA pas encore validées (migration 058) : la base refuse
   // l'émission ; on le dit avant d'ouvrir la confirmation
@@ -875,7 +903,12 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
           avancement={resumeAvancement}
           nbPartiesGeneralites={generalitesCr.parties.length}
           enregistrements={enregistrementsVisibles}
+          vieChantier={resumeVie}
         />
+      )}
+
+      {activeView === 'vie' && (
+        <VueVieChantier sections={sections} cr={cr} zones={zones} ops={ops} lectureSeule={lectureSeule} />
       )}
 
       {identiteOuverte && (
@@ -917,7 +950,6 @@ export function CrDetail({ crId, affaire, onBack, lectureSeule: lectureSeuleAffa
       {activeView === 'remarques' && (
         <CrSectionEditor
           sections={sectionsRemarques}
-          toutesSections={sections}
           crId={cr.id}
           historique={historique}
           crDate={cr.date_reunion}

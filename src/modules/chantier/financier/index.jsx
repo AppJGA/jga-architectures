@@ -25,7 +25,7 @@ import { VisionneuseDevis } from './VisionneuseDevis'
 import { refusDevis } from './devisLogique'
 import { margeAdmissible, margeModifiable, depasseMarge, lotDepasseMarge, lotsAuDelaDeLaMarge, libelleMarge, MENTION_PREFECTURE } from './margeLogique'
 import { ModaleMarge } from './ModaleMarge'
-import { CATEGORIES_FINANCIER, partsLigne, montantsDepuisParts, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from './tableauLogique'
+import { CATEGORIES_FINANCIER, partsLigne, montantsDepuisParts, etatMontantsInitial, saisirMontant, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from './tableauLogique'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -262,11 +262,10 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
   const [lotId, setLotId] = useState(editingLigne?.lot_id ?? defaultLotId ?? lots[0]?.id ?? '')
   const [categorie, setCategorie] = useState(editingLigne?.categorie ?? 'aleas')
   const [intitule, setIntitule] = useState(editingLigne?.intitule ?? '')
-  // Un même devis peut porter une plus-value et une moins-value : deux
-  // montants saisis en positif, la ligne garde le net (`montantsDepuisParts`)
-  const partsInitiales = editingLigne ? partsLigne(editingLigne) : { plus: 0, moins: 0 }
-  const [plusValue, setPlusValue] = useState(partsInitiales.plus || '')
-  const [moinsValue, setMoinsValue] = useState(-partsInitiales.moins || '')
+  // Un même devis peut porter une plus-value et une moins-value ; on saisit
+  // deux montants parmi plus-value, moins-value et net, le troisième se
+  // calcule (`saisirMontant`). La ligne garde le net (`montantsDepuisParts`).
+  const [saisieMontants, setSaisieMontants] = useState(() => etatMontantsInitial(editingLigne))
   const [erreurEnregistrement, setErreurEnregistrement] = useState(null)
   const [statut, setStatut] = useState(editingLigne?.statut ?? 'en_attente')
   const [reference, setReference] = useState(editingLigne?.reference ?? '')
@@ -281,10 +280,10 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
   const devisActuel = editingLigne?.devis_chemin && !retirerDevis ? (editingLigne.devis_nom || 'devis.pdf') : null
   const [saving, setSaving] = useState(false)
 
-  const montants = montantsDepuisParts(plusValue, moinsValue)
+  const montants = montantsDepuisParts(saisieMontants.plus, saisieMontants.moins)
   const computedTtc = montants.montant_ht * (tva ?? 1.20)
   const deuxParts = montants.moins_value_ht != null
-  const canSave = intitule.trim() && (plusValue !== '' || moinsValue !== '') && lotId
+  const canSave = intitule.trim() && !saisieMontants.vide && !saisieMontants.erreur && lotId
 
   const handleSubmit = async () => {
     if (!canSave) return
@@ -371,15 +370,19 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
             />
           </div>
 
-          {/* Montants : un devis peut ajouter et retirer à la fois */}
+          {/* Montants : un devis peut ajouter et retirer à la fois ; deux
+              champs saisis, le troisième calculé */}
           <div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
               {[
-                { libelle: 'Plus-value HT (€)', valeur: plusValue, changer: setPlusValue, signe: '+', couleur: '#B8412C', fond: 'rgba(232,96,44,0.10)' },
-                { libelle: 'Moins-value HT (€)', valeur: moinsValue, changer: setMoinsValue, signe: '−', couleur: '#2A8A4E', fond: 'rgba(42,138,78,0.12)' },
-              ].map(c => (
+                { champ: 'plus', libelle: 'Plus-value HT', signe: '+', couleur: '#B8412C', fond: 'rgba(232,96,44,0.10)' },
+                { champ: 'moins', libelle: 'Moins-value HT', signe: '−', couleur: '#2A8A4E', fond: 'rgba(42,138,78,0.12)' },
+                { champ: 'net', libelle: 'Net HT', signe: '=', couleur: '#1F1B17', fond: 'rgba(0,0,0,0.05)' },
+              ].map(c => {
+                const calcule = saisieMontants.calcules.includes(c.champ) && saisieMontants.valeurs[c.champ] !== ''
+                return (
                 <div key={c.signe}>
-                  <label style={LABEL}>{c.libelle}</label>
+                  <label style={{ ...LABEL, whiteSpace: 'nowrap' }}>{c.libelle}</label>
                   <div style={{ display: 'flex' }}>
                     <span aria-hidden="true" style={{
                       width: 32, height: 38, flexShrink: 0, boxSizing: 'border-box',
@@ -389,22 +392,33 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
                     }}>{c.signe}</span>
                     <input
                       type="number"
-                      min={0}
+                      min={c.champ === 'net' ? undefined : 0}
                       step="0.01"
-                      value={c.valeur}
-                      onChange={e => c.changer(e.target.value)}
+                      value={saisieMontants.valeurs[c.champ]}
+                      onChange={e => setSaisieMontants(etat => saisirMontant(etat, c.champ, e.target.value))}
                       placeholder="0"
-                      style={{ ...INPUT, flex: 1, minWidth: 0 }}
+                      style={{
+                        ...INPUT, flex: 1, minWidth: 0,
+                        ...(calcule ? { backgroundColor: 'white', color: '#5E5854', fontStyle: 'italic' } : {}),
+                      }}
                     />
                   </div>
+                  <div style={{ height: 14, fontSize: 10, fontStyle: 'italic', color: 'var(--jga-beige)', marginTop: 2 }}>
+                    {calcule ? 'calculé' : ''}
+                  </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
-            <p style={{ fontSize: 11, color: 'var(--jga-beige)', marginTop: 4 }}>
-              {plusValue === '' && moinsValue === ''
-                ? 'Remplissez l’un des deux, ou les deux si le devis ajoute et retire des ouvrages.'
-                : `Net : ${montants.montant_ht > 0 ? '+' : ''}${euro(montants.montant_ht) ?? '0,00 €'} HT${montants.montant_ht ? ` ≈ ${euro(computedTtc)} TTC` : ''}`}
-            </p>
+            {saisieMontants.erreur ? (
+              <p role="alert" style={{ fontSize: 11, color: '#B8412C', marginTop: 4 }}>{saisieMontants.erreur}</p>
+            ) : (
+              <p style={{ fontSize: 11, color: 'var(--jga-beige)', marginTop: 4 }}>
+                {saisieMontants.vide
+                  ? 'Saisissez deux montants parmi les trois, le troisième se calcule. Un seul suffit si le devis ne fait qu’ajouter ou que retirer.'
+                  : `Net : ${montants.montant_ht > 0 ? '+' : ''}${euro(montants.montant_ht) ?? '0,00 €'} HT${montants.montant_ht ? ` ≈ ${euro(computedTtc)} TTC` : ''}`}
+              </p>
+            )}
           </div>
 
           {/* Statut + Référence */}

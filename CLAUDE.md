@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2189 tests node --test (recherche du bandeau, plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, vie du chantier, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
+npm test         # 2198 tests node --test (recherche du bandeau, plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, vie du chantier, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -1871,7 +1871,10 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   a deux montants positifs. `montant_ht` reste le **net** (totaux, %,
   marge de préfecture, situations, FTM, Excel inchangés) et
   `lignes_financieres.moins_value_ht` (positif) la part retirée, écrite
-  seulement quand la ligne a les deux (`montantsDepuisParts`) ; lecture
+  seulement quand la ligne a les deux (`montantsDepuisParts`) ; la fenêtre
+  a aussi un champ **Net** : les deux derniers champs touchés font foi, le
+  troisième se calcule (`saisirMontant`, `etatMontantsInitial` ; une part
+  calculée négative bloque l'enregistrement) ; lecture
   par `partsLigne`, sommes par `plusMoinsValues` (`plus_moins` des lots et
   des totaux), tout dans `tableauLogique.js`, testé. Sans la 092, une
   ligne d'un seul côté s'enregistre comme avant ; une ligne des deux côtés

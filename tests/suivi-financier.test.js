@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test, describe } from 'node:test'
 
-import { buildTableau, ligneComptee, plusMoinsValues, partsLigne, montantsDepuisParts, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from '../src/modules/chantier/financier/tableauLogique.js'
+import { buildTableau, ligneComptee, plusMoinsValues, partsLigne, montantsDepuisParts, etatMontantsInitial, saisirMontant, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from '../src/modules/chantier/financier/tableauLogique.js'
 
 const lots = [
   { id: 'L1', numero: 1, nom: 'Gros œuvre', ordre: 0, lot_entreprises: [{ montant_marche_ht: 100000, entreprises: { raison_sociale: 'Dupont' } }] },
@@ -215,5 +215,67 @@ describe('toutes catégories', () => {
   test('en % du marché de base, rien sans marché', () => {
     assert.deepEqual(pourcentsPlusMoins(pm, 100000), { plus: 4, moins: -1, net: 3 })
     assert.deepEqual(pourcentsPlusMoins(pm, 0), { plus: 0, moins: 0, net: 0 })
+  })
+})
+
+describe('saisie des montants : deux champs saisis, le troisième calculé', () => {
+  const saisir = (...gestes) => gestes.reduce((e, [c, v]) => saisirMontant(e, c, v), etatMontantsInitial(null))
+
+  test('une seule part : le net la suit, comme avant', () => {
+    const e = saisir(['plus', '2000'])
+    assert.deepEqual([e.plus, e.moins, e.net], [2000, 0, 2000])
+    assert.deepEqual(e.valeurs, { plus: '2000', moins: '', net: '2000' })
+    const m = saisir(['moins', '750.5'])
+    assert.equal(m.net, -750.5)
+  })
+
+  test('plus-value et moins-value : le net se calcule', () => {
+    const e = saisir(['plus', '2000'], ['moins', '500'])
+    assert.equal(e.valeurs.net, '1500')
+    assert.deepEqual(e.calcules, ['net'])
+  })
+
+  test('net du devis puis une part : l’autre part se calcule', () => {
+    const a = saisir(['net', '1000'], ['plus', '1500'])
+    assert.deepEqual([a.plus, a.moins, a.net], [1500, 500, 1000])
+    assert.equal(a.valeurs.moins, '500')
+    const b = saisir(['net', '1000'], ['moins', '200'])
+    assert.deepEqual([b.plus, b.moins], [1200, 200])
+    const c = saisir(['net', '-300'], ['plus', '700'])
+    assert.equal(c.moins, 1000)
+  })
+
+  test('net seul : une ligne d’un seul côté, selon son signe', () => {
+    assert.deepEqual([saisir(['net', '800']).plus, saisir(['net', '800']).moins], [800, 0])
+    assert.deepEqual([saisir(['net', '-800']).plus, saisir(['net', '-800']).moins], [0, 800])
+  })
+
+  test('les deux derniers champs touchés font foi', () => {
+    // plus et moins saisis, puis on corrige le net : la plus-value suit
+    const e = saisir(['plus', '2000'], ['moins', '500'], ['net', '1600'])
+    assert.deepEqual([e.plus, e.moins, e.net], [2100, 500, 1600])
+    assert.deepEqual(e.calcules, ['plus'])
+  })
+
+  test('un champ vidé ne fait plus foi', () => {
+    const e = saisir(['net', '1000'], ['plus', '1500'], ['plus', ''])
+    assert.deepEqual([e.plus, e.moins, e.net], [1000, 0, 1000])
+    assert.equal(saisir(['plus', '10'], ['plus', '']).vide, true)
+  })
+
+  test('une part calculée négative est signalée', () => {
+    assert.ok(saisir(['net', '1000'], ['plus', '500']).erreur)
+    assert.ok(saisir(['net', '-1000'], ['moins', '500']).erreur)
+    assert.equal(saisir(['net', '1000'], ['plus', '1000']).erreur, null)
+  })
+
+  test('au centime près', () => {
+    assert.equal(saisir(['plus', '0.3'], ['net', '0.1']).moins, 0.2)
+  })
+
+  test('une ligne existante reprend ses deux parts, le net calculé', () => {
+    const e = etatMontantsInitial({ montant_ht: 1500, moins_value_ht: 500 })
+    assert.deepEqual(e.valeurs, { plus: '2000', moins: '500', net: '1500' })
+    assert.deepEqual(etatMontantsInitial({ montant_ht: -400 }).valeurs, { plus: '', moins: '400', net: '-400' })
   })
 })

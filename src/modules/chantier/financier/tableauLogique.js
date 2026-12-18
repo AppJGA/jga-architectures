@@ -38,6 +38,78 @@ export function montantsDepuisParts(plus, moins) {
   return { montant_ht: Math.round((p - m) * 100) / 100, moins_value_ht: p > 0 && m > 0 ? m : null }
 }
 
+// Saisie des montants d'une ligne (demande de l'agence, 2026-12-18) : trois
+// champs liés par net = plus-value − moins-value. Le devis donne souvent son
+// net et l'une des deux parts : les deux derniers champs touchés font foi, le
+// troisième se calcule. Un seul champ rempli vaut une ligne d'un seul côté.
+export const CHAMPS_MONTANT = ['plus', 'moins', 'net']
+
+const nombreSaisi = (v) => {
+  if (v === '' || v == null) return 0
+  const n = Number(v)
+  return Number.isFinite(n) ? n : 0
+}
+const auCentime = (x) => Math.round(x * 100) / 100
+
+export function etatMontantsInitial(ligne) {
+  if (!ligne) return resoudreMontants({ plus: '', moins: '', net: '' }, [])
+  const { plus, moins } = partsLigne(ligne)
+  const saisis = [plus ? 'plus' : null, moins ? 'moins' : null].filter(Boolean)
+  return resoudreMontants({ plus: plus ? String(plus) : '', moins: moins ? String(-moins) : '', net: '' }, saisis)
+}
+
+// `champ` vient d'être modifié : il passe en tête des champs qui font foi ;
+// vidé, il n'en fait plus partie.
+export function saisirMontant(etat, champ, valeur) {
+  const autres = etat.saisis.filter(c => c !== champ)
+  const saisis = String(valeur ?? '').trim() === '' ? autres : [...autres, champ].slice(-2)
+  return resoudreMontants({ ...etat.valeurs, [champ]: valeur }, saisis)
+}
+
+function resoudreMontants(valeurs, saisis) {
+  const lu = (c) => c === 'net' ? nombreSaisi(valeurs.net) : Math.abs(nombreSaisi(valeurs[c]))
+  const a = (c) => saisis.includes(c)
+  let plus = null, moins = null, net = null
+  if (saisis.length === 2) {
+    if (!a('net')) { plus = lu('plus'); moins = lu('moins'); net = plus - moins }
+    else if (!a('moins')) { plus = lu('plus'); net = lu('net'); moins = plus - net }
+    else { moins = lu('moins'); net = lu('net'); plus = net + moins }
+  } else if (saisis.length === 1) {
+    if (a('plus')) { plus = lu('plus'); net = plus }
+    else if (a('moins')) { moins = lu('moins'); net = -moins }
+    else {
+      net = lu('net')
+      if (net < 0) moins = -net
+      else plus = net
+    }
+  }
+  const nombres = {
+    plus: plus == null ? null : auCentime(plus),
+    moins: moins == null ? null : auCentime(moins),
+    net: net == null ? null : auCentime(net),
+  }
+  const calcules = CHAMPS_MONTANT.filter(c => !saisis.includes(c))
+  const affiches = { ...valeurs }
+  for (const c of calcules) {
+    const x = nombres[c]
+    // Une part nulle reste vide : la ligne est alors d'un seul côté
+    affiches[c] = x == null || (c !== 'net' && x === 0) ? '' : String(x)
+  }
+  let erreur = null
+  if (nombres.moins != null && nombres.moins < 0) erreur = 'Le net dépasse la plus-value : la moins-value calculée serait négative.'
+  else if (nombres.plus != null && nombres.plus < 0) erreur = 'La baisse nette dépasse la moins-value : la plus-value calculée serait négative.'
+  return {
+    valeurs: affiches,
+    saisis,
+    calcules,
+    plus: nombres.plus ?? 0,
+    moins: nombres.moins ?? 0,
+    net: nombres.net ?? 0,
+    vide: saisis.length === 0,
+    erreur,
+  }
+}
+
 // Plus-values et moins-values de chaque catégorie, séparées en colonnes :
 // dans une seule, une moins-value effaçait une plus-value de même montant.
 // `moins` est négatif ou nul. Les lignes reçues sont déjà celles qui comptent.

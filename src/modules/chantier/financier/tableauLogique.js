@@ -14,6 +14,57 @@ import { tauxDuLot } from './situationsLogique'
 // `comptee` est absent : la ligne compte, comme avant.
 export const ligneComptee = (ligne) => ligne.statut !== 'refuse' && ligne.comptee !== false
 
+// Les trois catégories de travaux supplémentaires, dans l'ordre des colonnes
+export const CATEGORIES_FINANCIER = ['aleas', 'adaptation_moe', 'demande_mo']
+
+// Un même devis peut porter une plus-value et une moins-value (demande de
+// l'agence, 2026-12-18 ; migration 092). `montant_ht` reste le **net** — tout
+// ce qui additionne (totaux, situations, FTM, Excel) le lit sans changer — et
+// `moins_value_ht` (positif) garde la part retirée quand il y en a une. Sans
+// elle, le signe du net dit de quel côté est la ligne, comme avant.
+export function partsLigne(ligne) {
+  const net = Number(ligne?.montant_ht ?? 0) || 0
+  const mv = Number(ligne?.moins_value_ht ?? 0) || 0
+  if (mv > 0) return { plus: net + mv, moins: -mv }
+  return net > 0 ? { plus: net, moins: 0 } : { plus: 0, moins: net }
+}
+
+// Ce qu'on écrit d'après les deux montants saisis (positifs) : la part
+// moins-value n'est gardée à part que si la ligne a les deux — une ligne d'un
+// seul côté s'écrit comme avant, et marche sans la migration 092.
+export function montantsDepuisParts(plus, moins) {
+  const p = Math.abs(Number(plus) || 0)
+  const m = Math.abs(Number(moins) || 0)
+  return { montant_ht: Math.round((p - m) * 100) / 100, moins_value_ht: p > 0 && m > 0 ? m : null }
+}
+
+// Plus-values et moins-values de chaque catégorie, séparées en colonnes :
+// dans une seule, une moins-value effaçait une plus-value de même montant.
+// `moins` est négatif ou nul. Les lignes reçues sont déjà celles qui comptent.
+export function plusMoinsValues(lignes) {
+  const pm = Object.fromEntries(CATEGORIES_FINANCIER.map(c => [c, { plus: 0, moins: 0 }]))
+  for (const l of lignes ?? []) {
+    const cat = pm[l.categorie]
+    if (!cat) continue
+    const { plus, moins } = partsLigne(l)
+    cat.plus += plus
+    cat.moins += moins
+  }
+  return pm
+}
+
+// Somme de plusieurs tableaux de `plusMoinsValues` (sous-totaux → total général)
+function additionnerPlusMoins(liste) {
+  const pm = plusMoinsValues([])
+  for (const p of liste) {
+    for (const c of CATEGORIES_FINANCIER) {
+      pm[c].plus += p?.[c]?.plus ?? 0
+      pm[c].moins += p?.[c]?.moins ?? 0
+    }
+  }
+  return pm
+}
+
 export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsData = []) {
   // Le lien fiche ↔ ligne se lit des deux côtés : par `ligne_financiere_id`
   // sur la fiche, et par `ftm_id` sur la ligne. L'un des deux peut manquer sur
@@ -74,6 +125,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsD
       marche_base_ht,
       marche_base_ttc: marche_base_ht * taux,
       lignes: allLignes,
+      plus_moins: plusMoinsValues(activeLignes),
       total_aleas_ht,
       total_adaptation_ht,
       total_mo_ht,
@@ -104,6 +156,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsD
       sansLot: true, entreprise: null, taux_tva: tva, sous_traitants: [],
       marche_base_ht: 0, marche_base_ttc: 0,
       lignes: lignesSansLot,
+      plus_moins: plusMoinsValues(actives),
       total_aleas_ht, total_adaptation_ht, total_mo_ht, total_supplements_ht,
       total_lot_ht: total_supplements_ht,
       total_lot_ttc: total_supplements_ht * tva,
@@ -127,6 +180,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsD
     total_supplements_ht,
     total_general_ht,
     total_general_ttc: sum('total_lot_ttc'),
+    plus_moins: additionnerPlusMoins(lots.map(l => l.plus_moins)),
     delta_pct: marches_base_ht > 0 ? (total_supplements_ht / marches_base_ht) * 100 : 0,
     alea_budget_pct: marches_base_ht > 0 ? (total_aleas_ht / marches_base_ht) * 100 : 0,
   }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test, describe } from 'node:test'
 
-import { buildTableau, ligneComptee } from '../src/modules/chantier/financier/tableauLogique.js'
+import { buildTableau, ligneComptee, plusMoinsValues, partsLigne, montantsDepuisParts } from '../src/modules/chantier/financier/tableauLogique.js'
 
 const lots = [
   { id: 'L1', numero: 1, nom: 'Gros œuvre', ordre: 0, lot_entreprises: [{ montant_marche_ht: 100000, entreprises: { raison_sociale: 'Dupont' } }] },
@@ -111,5 +111,68 @@ describe('ligne comptée ou non (case à cocher, migration 089)', () => {
     const sansLot = t.lots.find(l => l.sansLot)
     assert.deepEqual(sansLot.lignes.map(l => l.id), ['C'])
     assert.equal(sansLot.total_supplements_ht, 0)
+  })
+})
+
+describe('plus-values et moins-values par catégorie', () => {
+  test('une moins-value n’efface plus une plus-value : chacune a sa colonne', () => {
+    const t = buildTableau(lots, [
+      ligne('P', { lot_id: 'L1', categorie: 'demande_mo', montant_ht: 2000 }),
+      ligne('M', { lot_id: 'L1', categorie: 'demande_mo', montant_ht: -2000 }),
+    ], [], 1.2)
+    assert.equal(t.lots[0].total_mo_ht, 0)
+    assert.deepEqual(t.lots[0].plus_moins.demande_mo, { plus: 2000, moins: -2000 })
+  })
+
+  test('un aléa peut être une moins-value', () => {
+    const pm = plusMoinsValues([ligne('A', { montant_ht: 800 }), ligne('B', { montant_ht: -300 })])
+    assert.deepEqual(pm.aleas, { plus: 800, moins: -300 })
+    assert.deepEqual(pm.adaptation_moe, { plus: 0, moins: 0 })
+  })
+
+  test('refusée ou décochée, une ligne ne compte ni en plus ni en moins', () => {
+    const t = buildTableau(lots, [
+      ligne('R', { lot_id: 'L1', montant_ht: -900, statut: 'refuse' }),
+      ligne('D', { lot_id: 'L1', montant_ht: 700, comptee: false }),
+    ], [], 1.2)
+    assert.deepEqual(t.lots[0].plus_moins.aleas, { plus: 0, moins: 0 })
+  })
+
+  test('le total général additionne les lots, lignes sans lot comprises', () => {
+    const t = buildTableau(lots, [
+      ligne('A', { lot_id: 'L1', categorie: 'adaptation_moe', montant_ht: -400 }),
+      ligne('B', { lot_id: 'L2', categorie: 'adaptation_moe', montant_ht: 1000 }),
+      ligne('C', { categorie: 'adaptation_moe', montant_ht: -100 }),
+    ], [], 1.2)
+    assert.deepEqual(t.totaux.plus_moins.adaptation_moe, { plus: 1000, moins: -500 })
+    assert.equal(t.totaux.total_adaptation_ht, 500)
+  })
+})
+
+describe('un même devis, plus-value et moins-value', () => {
+  test('les deux parts se relisent depuis le net et la part retirée', () => {
+    assert.deepEqual(partsLigne({ montant_ht: 1500, moins_value_ht: 500 }), { plus: 2000, moins: -500 })
+    // Net négatif : la moins-value l'emporte, la plus-value reste visible
+    assert.deepEqual(partsLigne({ montant_ht: -300, moins_value_ht: 1000 }), { plus: 700, moins: -1000 })
+  })
+
+  test('sans part retirée, le signe du net décide, comme avant', () => {
+    assert.deepEqual(partsLigne({ montant_ht: 800 }), { plus: 800, moins: 0 })
+    assert.deepEqual(partsLigne({ montant_ht: -800, moins_value_ht: null }), { plus: 0, moins: -800 })
+    assert.deepEqual(partsLigne({ montant_ht: 0 }), { plus: 0, moins: 0 })
+  })
+
+  test('l’écriture ne garde la part retirée que si la ligne a les deux', () => {
+    assert.deepEqual(montantsDepuisParts(2000, 500), { montant_ht: 1500, moins_value_ht: 500 })
+    assert.deepEqual(montantsDepuisParts(2000, ''), { montant_ht: 2000, moins_value_ht: null })
+    assert.deepEqual(montantsDepuisParts('', 750.5), { montant_ht: -750.5, moins_value_ht: null })
+    assert.deepEqual(montantsDepuisParts(0.1, 0.3), { montant_ht: -0.2, moins_value_ht: 0.3 })
+  })
+
+  test('chaque part va dans sa colonne, le total du lot reste le net', () => {
+    const t = buildTableau(lots, [ligne('D', { lot_id: 'L1', categorie: 'adaptation_moe', montant_ht: 1500, moins_value_ht: 500 })], [], 1.2)
+    assert.deepEqual(t.lots[0].plus_moins.adaptation_moe, { plus: 2000, moins: -500 })
+    assert.equal(t.lots[0].total_adaptation_ht, 1500)
+    assert.equal(t.lots[0].total_lot_ht, 101500)
   })
 })

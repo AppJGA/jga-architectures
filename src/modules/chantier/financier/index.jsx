@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2, Landmark } from 'lucide-react'
@@ -24,6 +24,7 @@ import { VisionneuseDevis } from './VisionneuseDevis'
 import { refusDevis } from './devisLogique'
 import { margeAdmissible, margeModifiable, depasseMarge, lotDepasseMarge, lotsAuDelaDeLaMarge, libelleMarge, MENTION_PREFECTURE } from './margeLogique'
 import { ModaleMarge } from './ModaleMarge'
+import { CATEGORIES_FINANCIER, partsLigne, montantsDepuisParts } from './tableauLogique'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -54,8 +55,11 @@ const PLACEHOLDERS = {
   demande_mo:     "Ex : Ajout d'une cloison demandée par le MO…",
 }
 
-// Flex widths partagés
-const C = { des: 3, ent: 2, ale: 1.5, ada: 1.5, mo: 1.5, ht: 1.5, pct: 0.8, ttc: 1.5, act: 0.5 }
+// Flex widths partagés. `pm` : chacune des six colonnes des travaux
+// supplémentaires (plus-values puis moins-values de chaque catégorie)
+const C = { des: 2.6, ent: 1.6, pm: 1.2, ht: 1.5, pct: 0.8, ttc: 1.5, act: 0.5 }
+
+const ENTETES_CAT = { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -113,6 +117,29 @@ function montantColor(v, cat) {
   if (cat === 'aleas') return '#E8602C'
   if (cat === 'demande_mo') return '#1B3A5C'
   return '#B8412C'
+}
+
+// Les six cases des travaux supplémentaires : pour chaque catégorie, ses
+// plus-values puis ses moins-values (demande de l'agence, 2026-12-18 : dans
+// une seule colonne, une moins-value effaçait une plus-value). Sans `pm`,
+// six tirets (ligne du marché de base).
+function CasesPlusMoins({ pm, taille = 12, gras = false, attenue = false, barre = false }) {
+  return CATEGORIES_FINANCIER.flatMap(cat => ['plus', 'moins'].map(sens => {
+    const v = pm?.[cat]?.[sens] ?? 0
+    return (
+      <div key={`${cat}-${sens}`} style={{
+        flex: C.pm, minWidth: 0, textAlign: 'right', fontSize: taille, fontWeight: gras ? 500 : 400, whiteSpace: 'nowrap',
+        // Un filet sépare les catégories
+        borderLeft: sens === 'plus' ? '0.5px solid rgba(0,0,0,0.06)' : 'none',
+      }}>
+        {v ? (
+          <span style={{ color: attenue ? '#9C9591' : montantColor(v, cat), textDecoration: barre ? 'line-through' : 'none' }}>
+            {v > 0 ? '+' : ''}{euro(v)}
+          </span>
+        ) : <span style={{ color: 'rgba(0,0,0,0.15)' }}>—</span>}
+      </div>
+    )
+  }))
 }
 
 function formatTvaPct(tva) {
@@ -174,8 +201,12 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
   const [lotId, setLotId] = useState(editingLigne?.lot_id ?? defaultLotId ?? lots[0]?.id ?? '')
   const [categorie, setCategorie] = useState(editingLigne?.categorie ?? 'aleas')
   const [intitule, setIntitule] = useState(editingLigne?.intitule ?? '')
-  const [absValue, setAbsValue] = useState(Math.abs(editingLigne?.montant_ht ?? 0) || '')
-  const [isNegative, setIsNegative] = useState((editingLigne?.montant_ht ?? 0) < 0)
+  // Un même devis peut porter une plus-value et une moins-value : deux
+  // montants saisis en positif, la ligne garde le net (`montantsDepuisParts`)
+  const partsInitiales = editingLigne ? partsLigne(editingLigne) : { plus: 0, moins: 0 }
+  const [plusValue, setPlusValue] = useState(partsInitiales.plus || '')
+  const [moinsValue, setMoinsValue] = useState(-partsInitiales.moins || '')
+  const [erreurEnregistrement, setErreurEnregistrement] = useState(null)
   const [statut, setStatut] = useState(editingLigne?.statut ?? 'en_attente')
   const [reference, setReference] = useState(editingLigne?.reference ?? '')
   const [dateDevis, setDateDevis] = useState(editingLigne?.date_devis ?? '')
@@ -189,24 +220,27 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
   const devisActuel = editingLigne?.devis_chemin && !retirerDevis ? (editingLigne.devis_nom || 'devis.pdf') : null
   const [saving, setSaving] = useState(false)
 
-  const computedMontant = () => {
-    const abs = Math.abs(Number(absValue) || 0)
-    return categorie === 'aleas' ? abs : isNegative ? -abs : abs
-  }
-  const computedTtc = computedMontant() * (tva ?? 1.20)
-  const canSave = intitule.trim() && absValue !== '' && lotId
+  const montants = montantsDepuisParts(plusValue, moinsValue)
+  const computedTtc = montants.montant_ht * (tva ?? 1.20)
+  const deuxParts = montants.moins_value_ht != null
+  const canSave = intitule.trim() && (plusValue !== '' || moinsValue !== '') && lotId
 
   const handleSubmit = async () => {
     if (!canSave) return
     setSaving(true)
-    await onSave({
-      lot_id: lotId, categorie, intitule: intitule.trim(), montant_ht: computedMontant(), statut,
+    setErreurEnregistrement(null)
+    // Une ligne d'un seul côté n'envoie pas la colonne de la 092 : elle
+    // s'enregistre aussi sur une base qui ne l'a pas encore
+    const { error } = await onSave({
+      lot_id: lotId, categorie, intitule: intitule.trim(), montant_ht: montants.montant_ht, statut,
+      ...(deuxParts || editingLigne?.moins_value_ht != null ? { moins_value_ht: montants.moins_value_ht } : {}),
       reference: reference.trim() || null,
       date_devis: dateDevis || null,
       numero_avenant: String(numeroAvenant).trim() || null,
       commentaire: commentaire.trim() || null,
-    }, { fichierDevis, retirerDevis })
+    }, { fichierDevis, retirerDevis }) ?? {}
     setSaving(false)
+    if (error) setErreurEnregistrement(error.message ?? String(error))
   }
 
   const choisirDevis = (f) => {
@@ -276,46 +310,40 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
             />
           </div>
 
-          {/* Montant */}
+          {/* Montants : un devis peut ajouter et retirer à la fois */}
           <div>
-            <label style={LABEL}>Montant HT (€) *</label>
-            <div style={{ display: 'flex', gap: 0 }}>
-              {categorie !== 'aleas' && (
-                <button
-                  type="button"
-                  onClick={() => setIsNegative(!isNegative)}
-                  style={{
-                    width: 38, height: 38, flexShrink: 0,
-                    border: '0.5px solid rgba(0,0,0,0.15)', borderRadius: 0,
-                    borderRight: 'none',
-                    backgroundColor: isNegative ? 'rgba(42,138,78,0.12)' : 'rgba(232,96,44,0.10)',
-                    color: isNegative ? '#2A8A4E' : '#B8412C',
-                    fontSize: 18, fontWeight: 500, cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}
-                >
-                  {isNegative ? '−' : '+'}
-                </button>
-              )}
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={absValue}
-                onChange={e => setAbsValue(e.target.value)}
-                placeholder="0"
-                style={{
-                  ...INPUT,
-                  flex: 1,
-                  borderRadius: categorie !== 'aleas' ? '0 8px 8px 0' : 8,
-                }}
-              />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              {[
+                { libelle: 'Plus-value HT (€)', valeur: plusValue, changer: setPlusValue, signe: '+', couleur: '#B8412C', fond: 'rgba(232,96,44,0.10)' },
+                { libelle: 'Moins-value HT (€)', valeur: moinsValue, changer: setMoinsValue, signe: '−', couleur: '#2A8A4E', fond: 'rgba(42,138,78,0.12)' },
+              ].map(c => (
+                <div key={c.signe}>
+                  <label style={LABEL}>{c.libelle}</label>
+                  <div style={{ display: 'flex' }}>
+                    <span aria-hidden="true" style={{
+                      width: 32, height: 38, flexShrink: 0, boxSizing: 'border-box',
+                      border: '0.5px solid rgba(0,0,0,0.15)', borderRight: 'none',
+                      backgroundColor: c.fond, color: c.couleur, fontSize: 17, fontWeight: 500,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>{c.signe}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={c.valeur}
+                      onChange={e => c.changer(e.target.value)}
+                      placeholder="0"
+                      style={{ ...INPUT, flex: 1, minWidth: 0 }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
-            {absValue !== '' && Number(absValue) > 0 && (
-              <p style={{ fontSize: 11, color: 'var(--jga-beige)', marginTop: 4 }}>
-                ≈ {euro(computedTtc)} TTC
-              </p>
-            )}
+            <p style={{ fontSize: 11, color: 'var(--jga-beige)', marginTop: 4 }}>
+              {plusValue === '' && moinsValue === ''
+                ? 'Remplissez l’un des deux, ou les deux si le devis ajoute et retire des ouvrages.'
+                : `Net : ${montants.montant_ht > 0 ? '+' : ''}${euro(montants.montant_ht) ?? '0,00 €'} HT${montants.montant_ht ? ` ≈ ${euro(computedTtc)} TTC` : ''}`}
+            </p>
           </div>
 
           {/* Statut + Référence */}
@@ -409,6 +437,12 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
             {refusFichier && <p style={{ fontSize: 11, color: '#B8412C', marginTop: 4 }}>{refusFichier}</p>}
           </div>
         </div>
+
+        {erreurEnregistrement && (
+          <p role="alert" style={{ fontSize: 12, color: '#B8412C', marginTop: 16 }}>
+            La ligne n’a pas été enregistrée : {erreurEnregistrement}
+          </p>
+        )}
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 20 }}>
           <button onClick={onClose} style={{ padding: '8px 14px', borderRadius: 2, border: '0.5px solid rgba(0,0,0,0.15)', background: 'none', fontSize: 12, cursor: 'pointer', color: '#5E5854' }}>
@@ -530,21 +564,51 @@ const TH = { fontSize: 10, fontWeight: 500, color: '#9C9591', letterSpacing: '0.
 
 function TableHeader({ tva }) {
   return (
-    <div style={{ display: 'flex', gap: 4, padding: '6px 20px', backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
-      <div style={{ flex: C.des, ...TH }}>Lot / Désignation</div>
-      <div style={{ flex: C.ent, ...TH }}>Entreprise</div>
-      <div style={{ flex: C.ale, textAlign: 'right', ...TH }}>Aléas</div>
-      <div style={{ flex: C.ada, textAlign: 'right', ...TH }}>Adapt. MOE</div>
-      <div style={{ flex: C.mo,  textAlign: 'right', ...TH }}>Dem. MO</div>
-      <div style={{ flex: C.ht,  textAlign: 'right', ...TH }}>Total HT</div>
-      <div style={{ flex: C.pct, textAlign: 'right', ...TH }}>%</div>
-      <div
-        title={`TVA ${formatTvaPct(tva)} par défaut (paramètres de l'affaire) ; un lot peut avoir son propre taux, réglé dans Entreprises & Lots`}
-        style={{ flex: C.ttc, textAlign: 'right', ...TH, cursor: 'help' }}
-      >
-        Total TTC
+    <div style={{ padding: '6px 20px', backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
+      {/* Chaque catégorie coiffe ses deux colonnes : le titre est posé dans la
+          première et déborde sur la seconde (même largeur, plus l'écart),
+          pour rester aligné sur les cases sans dépendre du nombre d'écarts */}
+      <div style={{ display: 'flex', gap: 4, height: 16 }}>
+        <div style={{ flex: C.des }} />
+        <div style={{ flex: C.ent }} />
+        {CATEGORIES_FINANCIER.map(cat => (
+          <Fragment key={cat}>
+            <div style={{ flex: C.pm, minWidth: 0, position: 'relative' }}>
+              <div style={{
+                position: 'absolute', left: 0, top: 0, width: 'calc(200% + 4px)', boxSizing: 'border-box',
+                ...TH, color: CAT[cat].color, textAlign: 'center', whiteSpace: 'nowrap',
+                paddingBottom: 2, borderBottom: `1px solid ${CAT[cat].color}`,
+              }}>
+                {ENTETES_CAT[cat]}
+              </div>
+            </div>
+            <div style={{ flex: C.pm, minWidth: 0 }} />
+          </Fragment>
+        ))}
+        <div style={{ flex: C.ht }} />
+        <div style={{ flex: C.pct }} />
+        <div style={{ flex: C.ttc }} />
+        <div style={{ flex: C.act }} />
       </div>
-      <div style={{ flex: C.act }} />
+      <div style={{ display: 'flex', gap: 4, marginTop: 3 }}>
+        <div style={{ flex: C.des, ...TH }}>Lot / Désignation</div>
+        <div style={{ flex: C.ent, ...TH }}>Entreprise</div>
+        {CATEGORIES_FINANCIER.map(cat => (
+          <Fragment key={cat}>
+            <div title={`${CAT[cat].label} : plus-values`} style={{ flex: C.pm, minWidth: 0, textAlign: 'right', ...TH }}>+ Plus</div>
+            <div title={`${CAT[cat].label} : moins-values`} style={{ flex: C.pm, minWidth: 0, textAlign: 'right', ...TH }}>− Moins</div>
+          </Fragment>
+        ))}
+        <div style={{ flex: C.ht,  textAlign: 'right', ...TH }}>Total HT</div>
+        <div style={{ flex: C.pct, textAlign: 'right', ...TH }}>%</div>
+        <div
+          title={`TVA ${formatTvaPct(tva)} par défaut (paramètres de l'affaire) ; un lot peut avoir son propre taux, réglé dans Entreprises & Lots`}
+          style={{ flex: C.ttc, textAlign: 'right', ...TH, cursor: 'help' }}
+        >
+          Total TTC
+        </div>
+        <div style={{ flex: C.act }} />
+      </div>
     </div>
   )
 }
@@ -822,12 +886,6 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
   // FTM, consultable même en lecture seule)
   const ouvrir = ligne.ftm_id ? () => onOpenFtm(ligne.ftm_id) : onEdit ? () => onEdit(ligne) : null
 
-  const montantInCol = (targetCat) =>
-    cat === targetCat && ligne.montant_ht !== 0 ? (
-      <span style={{ color: nonComptee ? '#9C9591' : montantColor(ligne.montant_ht, cat), fontWeight: 500, textDecoration: isRefuse ? 'line-through' : 'none' }}>
-        {ligne.montant_ht > 0 ? '+' : ''}{euro(ligne.montant_ht)}
-      </span>
-    ) : <span style={{ color: 'rgba(0,0,0,0.15)' }}>—</span>
 
   return (
     <div
@@ -907,9 +965,8 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
         )}
         <BoutonDevis ligne={ligne} onVoir={onVoirDevis} onJoindre={onJoindreDevis} />
       </div>
-      <div style={{ flex: C.ale, textAlign: 'right', fontSize: 12 }}>{montantInCol('aleas')}</div>
-      <div style={{ flex: C.ada, textAlign: 'right', fontSize: 12 }}>{montantInCol('adaptation_moe')}</div>
-      <div style={{ flex: C.mo,  textAlign: 'right', fontSize: 12 }}>{montantInCol('demande_mo')}</div>
+      {/* Un même devis peut remplir la plus-value et la moins-value de sa catégorie */}
+      <CasesPlusMoins pm={{ [cat]: partsLigne(ligne) }} gras attenue={nonComptee} barre={isRefuse} />
       <div style={{ flex: C.ht }} />
       <div style={{ flex: C.pct }} />
       <div style={{ flex: C.ttc }} />
@@ -978,9 +1035,7 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
       <Row bg="#FAFDF7">
         <Cel flex={C.des} bold clip>{libelleNumeroLot(lot)}</Cel>
         <Cel flex={C.ent} muted clip>{lot.entreprise?.raison_sociale ?? '—'}</Cel>
-        <Cel flex={C.ale} right muted>—</Cel>
-        <Cel flex={C.ada} right muted>—</Cel>
-        <Cel flex={C.mo}  right muted>—</Cel>
+        <CasesPlusMoins />
         <Cel flex={C.ht}  right bold>{euro(lot.marche_base_ht)}</Cel>
         <Cel flex={C.pct} right muted>base</Cel>
         <Cel flex={C.ttc} right muted>
@@ -1020,15 +1075,7 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
         <Row bg="rgba(42,138,78,0.12)" border>
           <Cel flex={C.des} indent color="#2A8A4E" bold>Sous-total Lot {numeroLot(lot)}</Cel>
           <Cel flex={C.ent} />
-          <Cel flex={C.ale} right bold color={lot.total_aleas_ht ? '#E8602C' : 'var(--jga-beige)'}>
-            {lot.total_aleas_ht ? `+${euro(lot.total_aleas_ht)}` : '—'}
-          </Cel>
-          <Cel flex={C.ada} right bold color={montantColor(lot.total_adaptation_ht, 'adaptation_moe')}>
-            {lot.total_adaptation_ht ? (lot.total_adaptation_ht > 0 ? '+' : '') + euro(lot.total_adaptation_ht) : '—'}
-          </Cel>
-          <Cel flex={C.mo} right bold color="#1B3A5C">
-            {lot.total_mo_ht ? (lot.total_mo_ht > 0 ? '+' : '') + euro(lot.total_mo_ht) : '—'}
-          </Cel>
+          <CasesPlusMoins pm={lot.plus_moins} gras />
           <Cel flex={C.ht} right bold color="#2A8A4E">{euro(lot.total_lot_ht)}</Cel>
           <Cel flex={C.pct} right bold>
             <PourcentMarge valeur={lot.delta_pct} marge={marge} />
@@ -1045,7 +1092,7 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
 // ─── Ligne totaux ─────────────────────────────────────────────────────────────
 
 function TotalsRow({ totaux, marge }) {
-  const { marches_base_ht, total_aleas_ht, total_adaptation_ht, total_mo_ht, total_general_ht, total_general_ttc, delta_pct } = totaux
+  const { marches_base_ht, total_general_ht, total_general_ttc, delta_pct } = totaux
   return (
     <div style={{
       display: 'flex', gap: 4, padding: '10px 14px',
@@ -1054,15 +1101,7 @@ function TotalsRow({ totaux, marge }) {
     }}>
       <div style={{ flex: C.des, fontSize: 12, fontWeight: 500, color: '#1F1B17' }}>TOTAL GÉNÉRAL</div>
       <div style={{ flex: C.ent }} />
-      <div style={{ flex: C.ale, textAlign: 'right', fontSize: 13, fontWeight: 500, color: '#E8602C' }}>
-        {total_aleas_ht ? `+${euro(total_aleas_ht)}` : '—'}
-      </div>
-      <div style={{ flex: C.ada, textAlign: 'right', fontSize: 13, fontWeight: 500, color: montantColor(total_adaptation_ht, 'adaptation_moe') }}>
-        {total_adaptation_ht ? (total_adaptation_ht > 0 ? '+' : '') + euro(total_adaptation_ht) : '—'}
-      </div>
-      <div style={{ flex: C.mo, textAlign: 'right', fontSize: 13, fontWeight: 500, color: '#1B3A5C' }}>
-        {total_mo_ht ? (total_mo_ht > 0 ? '+' : '') + euro(total_mo_ht) : '—'}
-      </div>
+      <CasesPlusMoins pm={totaux.plus_moins} gras taille={13} />
       <div style={{ flex: C.ht, textAlign: 'right', fontSize: 14, fontWeight: 500, color: colorDelta(delta_pct, marge) }}>
         {euro(total_general_ht) ?? '—'}
       </div>
@@ -1158,8 +1197,11 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const handleSave = async (data, { fichierDevis = null, retirerDevis: retirer = false } = {}) => {
     setErreurDevis(null)
     let id = editingLigne?.id ?? null
-    if (editingLigne) await updateLigne(editingLigne.id, data)
-    else ({ id } = await addLigne(data))
+    let error
+    if (editingLigne) ({ error } = await updateLigne(editingLigne.id, data))
+    else ({ id, error } = await addLigne(data))
+    // Refusée : la fenêtre reste ouverte avec le motif, rien n'est perdu
+    if (error) return { error }
     setModalOpen(false)
     montrerLot(data.lot_id, id)
     if (id && fichierDevis) {
@@ -1169,6 +1211,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
       const { error } = await retirerDevis(id)
       if (error) setErreurDevis(`Le devis n’a pas été retiré : ${error.message ?? error}`)
     }
+    return { error: null }
   }
 
   // Devis joint depuis la ligne elle-même, et aperçu ouvert : relu dans le

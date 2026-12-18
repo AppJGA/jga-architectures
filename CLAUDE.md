@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2028 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2036 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -192,7 +192,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 91 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 92 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -1680,7 +1680,20 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   ni refusée, ni décochée) — tableau, situations, tuile de l'affaire,
   Excel, PDF (montrée avec l'option « Travaux refusés ou non comptés »).
   Sans la 089, la ligne ne porte pas la colonne et la case n'apparaît
-  pas. **Flèche de retour** (comme au planning, ⌘Z hors saisie et sans
+  pas. **Plus-values et moins-values séparées** (demande de l'agence,
+  2026-12-18, migration 092) : chaque catégorie (Aléas, Adapt. MOE,
+  Dem. MO) a deux colonnes, « + Plus » et « − Moins » (titre de la
+  catégorie au-dessus, posé dans la première et débordant sur la seconde),
+  à l'écran et dans le PDF ; les aléas aussi peuvent être des
+  moins-values. **Un même devis porte les deux** : la fenêtre d'une ligne
+  a deux montants positifs. `montant_ht` reste le **net** (totaux, %,
+  marge de préfecture, situations, FTM, Excel inchangés) et
+  `lignes_financieres.moins_value_ht` (positif) la part retirée, écrite
+  seulement quand la ligne a les deux (`montantsDepuisParts`) ; lecture
+  par `partsLigne`, sommes par `plusMoinsValues` (`plus_moins` des lots et
+  des totaux), tout dans `tableauLogique.js`, testé. Sans la 092, une
+  ligne d'un seul côté s'enregistre comme avant ; une ligne des deux côtés
+  est refusée avec un message (la fenêtre reste ouverte). **Flèche de retour** (comme au planning, ⌘Z hors saisie et sans
   fenêtre ouverte) : rétablit la dernière ligne supprimée, à l'identique
   (même id, même `ordre`, même devis) ; pile de 20 dans la séance
   (`annulationLogique.js`, testé). Le PDF du devis n'est effacé que

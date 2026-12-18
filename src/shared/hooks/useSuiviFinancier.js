@@ -19,6 +19,19 @@ const sans086 = (ligne) => {
   return copie
 }
 
+// Part moins-value d'un devis qui porte aussi une plus-value (migration
+// 092). Vide, elle se retire sans rien perdre ; remplie, la retirer
+// fausserait la ligne : la base la refuse, avec un message clair.
+const erreur092 = (error) => !!error && String(error.message ?? '').includes('moins_value_ht')
+const sans092 = (ligne) => {
+  if (ligne.moins_value_ht != null) return ligne
+  const copie = { ...ligne }
+  delete copie.moins_value_ht
+  return copie
+}
+const MESSAGE_SANS_092 = 'Pour saisir une plus-value et une moins-value sur la même ligne, la base doit recevoir la migration 092.'
+const messageLigne = (error) => (error && erreur092(error) ? { ...error, message: MESSAGE_SANS_092 } : error)
+
 // Une table de la 086 lue sans faire échouer le reste
 async function lireOptionnelle(requete) {
   const { data, error } = await requete
@@ -90,7 +103,10 @@ export function useSuiviFinancier(affaireId, affaire) {
 
   // Les champs de la 086 (avenant, date du devis, commentaire) sont retirés
   // si la base ne les a pas encore
-  const ecrireLigne = (requete, donnees) => ecrireAvecReplis(requete, donnees, [[erreur086, sans086]])
+  const ecrireLigne = async (requete, donnees) => {
+    const resultat = await ecrireAvecReplis(requete, donnees, [[erreur086, sans086], [erreur092, sans092]])
+    return { ...resultat, error: messageLigne(resultat.error) }
+  }
 
   // Rend l'identifiant de la ligne créée : un devis choisi dans la fenêtre
   // s'y attache juste après

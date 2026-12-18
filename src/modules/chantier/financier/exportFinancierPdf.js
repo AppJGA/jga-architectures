@@ -18,7 +18,7 @@ import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { nettoyerHtml, estVide } from '../../../shared/planning/export/texteRiche'
 import { MARGE_PAGE_MM, STYLE_APERCU } from '../../../shared/planning/export/miseEnPageExport'
 import { libelleGarantie, libelleTva, libelleSituation, formatPourcent } from './situationsLogique'
-import { ligneComptee } from './tableauLogique'
+import { ligneComptee, partsLigne, CATEGORIES_FINANCIER } from './tableauLogique'
 
 export const ONGLETS_PDF = [
   { id: 'marches', libelle: 'Marchés et travaux supplémentaires' },
@@ -42,6 +42,7 @@ export const OPTIONS_PDF = [
 export const OPTIONS_DEFAUT = Object.fromEntries(OPTIONS_PDF.map(o => [o.id, true]))
 
 const CATEGORIES = { aleas: 'Aléa chantier', adaptation_moe: 'Adapt./Err. MOE', demande_mo: 'Demande MO' }
+const ENTETES_CAT = { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }
 const STATUTS = { avenant_signe: 'Avenant signé', devis_valide: 'Devis validé', en_attente: 'En attente', refuse: 'Refusé' }
 const VERT = '#2A8A4E'
 
@@ -123,24 +124,30 @@ function sousTraitantsHtml(lot, nbCol) {
   }).join('')
 }
 
+// Les six cases des travaux supplémentaires, comme à l'écran : plus-values
+// puis moins-values de chaque catégorie. Sans `pm`, six tirets.
+function casesPlusMoins(pm, muet = false) {
+  return CATEGORIES_FINANCIER.flatMap(cat => ['plus', 'moins'].map(sens => {
+    const v = pm?.[cat]?.[sens] ?? 0
+    return `<td class="m${sens === 'plus' ? ' pm-debut' : ''}${muet || !v ? ' muet' : ''}">${v ? euroSigne(v) : (muet ? '—' : '')}</td>`
+  })).join('')
+}
+
 function blocMarches(tableau, affaire, options) {
   const { lots, totaux } = tableau
-  const nbCol = options.ttc ? 8 : 7
+  const nbCol = options.ttc ? 11 : 10
   const marge = margeAdmissible(affaire)
   const lignesLot = (lot) => {
     const lignes = options.detailLignes
       ? lot.lignes.filter(l => options.refuses || ligneComptee(l))
       : []
     const nom = lot.sansLot ? e(lot.nom) : e(libelleNumeroLot(lot))
-    const montantCol = (l, cat) => (l.categorie === cat && Number(l.montant_ht) ? euroSigne(Number(l.montant_ht)) : '')
     // Une ligne décochée (devis non retenu) reste lisible, en gris, sans être barrée
     const classeLigne = (l) => (l.statut === 'refuse' ? ' refuse' : !ligneComptee(l) ? ' non-comptee' : '')
     const detail = lignes.map(l => `<tr class="ligne${classeLigne(l)}">
       <td class="des">${e(l.intitule ?? '')} <span class="statut s-${e(l.statut)}">${e(STATUTS[l.statut] ?? '')}</span> <span class="cat">${e(CATEGORIES[l.categorie] ?? '')}</span>${l.statut !== 'refuse' && !ligneComptee(l) ? ' <span class="cat">non compté</span>' : ''}${referenceLigne(l, options)}</td>
       <td></td>
-      <td class="m">${montantCol(l, 'aleas')}</td>
-      <td class="m">${montantCol(l, 'adaptation_moe')}</td>
-      <td class="m">${montantCol(l, 'demande_mo')}</td>
+      ${casesPlusMoins({ [l.categorie]: partsLigne(l) })}
       <td></td><td></td>${options.ttc ? '<td></td>' : ''}
     </tr>`).join('')
 
@@ -148,7 +155,7 @@ function blocMarches(tableau, affaire, options) {
       ? `<tr class="base">
         <td class="des"><b>${nom}</b></td>
         <td>${e(lot.entreprise?.raison_sociale ?? '—')}</td>
-        <td class="m muet">—</td><td class="m muet">—</td><td class="m muet">—</td>
+        ${casesPlusMoins(null, true)}
         <td class="m"><b>${euro(lot.marche_base_ht)}</b></td>
         <td class="m muet">base</td>
         ${options.ttc ? `<td class="m muet">${euro(lot.marche_base_ttc)}${lot.taux_tva_propre != null ? `<span class="ttc">TVA ${e(libelleTva(lot.taux_tva))}</span>` : ''}</td>` : ''}
@@ -160,9 +167,7 @@ function blocMarches(tableau, affaire, options) {
       ? `<tr class="sous-total">
         <td class="des">${options.detailLignes ? `Sous-total ${lot.sansLot ? '' : `lot ${e(numeroLot(lot))}`}` : `Avec travaux supplémentaires`}</td>
         <td></td>
-        <td class="m">${euroSigne(lot.total_aleas_ht)}</td>
-        <td class="m">${euroSigne(lot.total_adaptation_ht)}</td>
-        <td class="m">${euroSigne(lot.total_mo_ht)}</td>
+        ${casesPlusMoins(lot.plus_moins)}
         <td class="m"><b>${euro(lot.total_lot_ht)}</b></td>
         <td class="m">${pourcentMarge(lot.delta_pct, marge)}</td>
         ${options.ttc ? `<td class="m muet">${euro(lot.total_lot_ttc)}</td>` : ''}
@@ -182,15 +187,16 @@ function blocMarches(tableau, affaire, options) {
   <table>
     <colgroup><col class="c-des"><col class="c-ent"><col span="${nbCol - 2}"></colgroup>
     <thead><tr>
-      <th>Lot / Désignation</th><th>Entreprise</th><th class="m">Aléas</th><th class="m">Adapt. MOE</th><th class="m">Dem. MO</th>
-      <th class="m">Total HT</th><th class="m">%</th>${options.ttc ? '<th class="m">Total TTC</th>' : ''}
+      <th rowspan="2">Lot / Désignation</th><th rowspan="2">Entreprise</th>
+      ${CATEGORIES_FINANCIER.map(cat => `<th colspan="2" class="cat pm-debut">${e(ENTETES_CAT[cat])}</th>`).join('')}
+      <th rowspan="2" class="m">Total HT</th><th rowspan="2" class="m">%</th>${options.ttc ? '<th rowspan="2" class="m">Total TTC</th>' : ''}
+    </tr><tr>
+      ${CATEGORIES_FINANCIER.map(() => '<th class="m pm-debut">+ Plus</th><th class="m">− Moins</th>').join('')}
     </tr></thead>
     ${lots.length ? lots.map(lignesLot).join('') : `<tbody><tr><td colspan="${nbCol}" class="vide">Aucun lot</td></tr></tbody>`}
     <tfoot><tr>
       <td>TOTAL GÉNÉRAL</td><td></td>
-      <td class="m">${euroSigne(totaux.total_aleas_ht)}</td>
-      <td class="m">${euroSigne(totaux.total_adaptation_ht)}</td>
-      <td class="m">${euroSigne(totaux.total_mo_ht)}</td>
+      ${casesPlusMoins(totaux.plus_moins)}
       <td class="m">${euro(totaux.total_general_ht)}</td>
       <td class="m">${totaux.marches_base_ht > 0 ? pourcentMarge(totaux.delta_pct, marge) : '—'}</td>
       ${options.ttc ? `<td class="m">${euro(totaux.total_general_ttc)}</td>` : ''}
@@ -400,8 +406,10 @@ const STYLE = `
   .c { text-align: center; white-space: nowrap; }
   .muet { color: #9C9591; }
   .ttc { display: block; font-size: 6.5pt; color: #9C9591; font-weight: normal; text-transform: none; letter-spacing: 0; }
-  .c-des { width: 38%; }
-  .c-ent { width: 16%; }
+  .c-des { width: 28%; }
+  .c-ent { width: 12%; }
+  th.cat { text-align: center; border-bottom: 0.5px solid #9C9591; padding-bottom: 0.8mm; }
+  .pm-debut { border-left: 0.5px solid #E5E1DC; }
   tbody.lot { break-inside: avoid; }
   tr.base td { background: #FAFDF7; border-top: 0.5px solid #CFCAC4; }
   tr.base.vide td { color: #9C9591; }

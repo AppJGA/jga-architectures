@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2066 tests node --test (plannings, ligne d'avancement, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2089 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -192,7 +192,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 92 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 93 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -2393,6 +2393,39 @@ ligne », plus haut).
   `dessinerLigneAvancement` (fonction de sommets recopiée par `toString`)
   feuille par feuille avec les flèches (`dessinerTraces`), seulement si la
   date du jour est dans la plage imprimée ; entrée de légende datée.
+- **Sous-tâches du planning de chantier** (demande de l'agence, 2026-12-18,
+  migration 093, conception
+  `docs/superpowers/specs/2026-12-18-sous-taches-planning-design.md`,
+  `sousTaches.js` testé dans `sous-taches.test.js`) : une sous-tâche est une
+  ligne de `planning` avec `parent_id` (un seul niveau, garde en base). La
+  mère est l'**enveloppe** de ses sous-tâches : du premier début à la fin de
+  la dernière, avancement = moyenne pondérée par la durée (`avancementMere`,
+  jumelle de `planning_recalculer_mere` en SQL — un déclencheur la tient à
+  jour, y compris pour un pointage envoyé plus tard par la file hors ligne).
+  La mère garde ses dates et son avancement en base : **tout lecteur qui
+  agrège le planning écarte les sous-tâches** (`tachesGenerales`,
+  `estSousTache` ; `avancementParLot`, tableau de bord de l'affaire, import
+  d'une autre affaire, planning général et ses exports). Propagation
+  (`propagateAllDependencies`) : une sous-tâche décalée recale sa mère
+  (entrée `enveloppe: true`, début **et durée** écrits par
+  `persistCascade`), qui décale ses tâches liées ; une mère déplacée (à la
+  main ou par un lien) emporte ses sous-tâches du même écart ouvré
+  (`ecartOuvre`) ; la tâche elle-même peut revenir corrigée de la
+  propagation (`retirerPropre` la joint à sa propre écriture). Décalage du
+  planning, fermetures et sous-tâche supprimée passent par
+  `recalerEnveloppes` (`avecEnveloppes` de `GanttChart`). Écran : le
+  planning général ne montre que les tâches (repère ListTree sur une
+  tâche détaillée, ni poignées ni « Allonger », avancement « calculé ») ;
+  « Détailler » sur l'en-tête d'une zone (groupement par zone) ou d'un lot
+  ouvre la **vue Détail** (`?detail=zone:<id>` / `lot:<id>` / `lot:sans`,
+  `lignesDetail`, bandeau avec « Planning général »), sous-tâches en retrait
+  sous leur mère ; pétale « Sous-tâche » de la roue (`actionsTacheChantier`,
+  la première reprend toute la tâche et son avancement). Une tâche ne se
+  lie pas à ses sous-tâches (`lienInterdit`). Exports PDF / Excel de la vue
+  Détail : ses lignes (`lignes`, `titreDetail` des générateurs). Visites :
+  une tâche détaillée se déplie et on pointe ses sous-tâches
+  (`lignesAPointer`, CR et mode Visite). Lectures du planning en
+  `select('*')` pour avoir `parent_id`.
 - **Mode « Résumé » du planning de chantier** (choix « Vue : Détail /
   Résumé » en tête du panneau Options d'affichage, mémorisé par affaire,
   `planning-resume-<affaire>`) : une ligne par lot, ou par zone si le

@@ -183,7 +183,11 @@ export function TacheEditModal({
       // Valeurs issues d'un dessin cliquer-glisser dans la timeline (debut/duree/
       // lot_id/zone_id) — remplacent les valeurs par défaut correspondantes.
       const merged = createDefaults ? { ...base, ...createDefaults } : base
-      initial = { ...merged, num_tache: merged.lot_id ? getNextNumero(merged.lot_id, tasks) : '' }
+      initial = {
+        ...merged,
+        // Une sous-tâche reçoit son numéro dans sa mère (createDefaults)
+        num_tache: createDefaults?.num_tache ?? (merged.lot_id ? getNextNumero(merged.lot_id, tasks) : ''),
+      }
     }
     formInitial.current = initial
     setForm(initial)
@@ -306,8 +310,17 @@ export function TacheEditModal({
 
   // Ni la tâche elle-même, ni ses descendantes : un lien vers l'une d'elles
   // fermerait une boucle.
+  // Une tâche et ses sous-tâches ne se lient pas entre elles : la mère en est
+  // l'enveloppe.
   const dependencyOptions = tasks.filter((t) => t.id !== task?.id
+    && !(form.parent_id != null && t.id === form.parent_id)
+    && !(task?.id != null && t.parent_id === task.id)
     && (!task?.id || !creeraitUnCycle(entityKey('task', t.id), entityKey('task', task.id), tasks, dependances)))
+
+  // Sous-tâche : lot et zone sont ceux de sa mère. Mère : durée et avancement
+  // se déduisent de ses sous-tâches (migration 093).
+  const mereDeLaSousTache = form.parent_id != null ? tasks.find((t) => t.id === form.parent_id) ?? null : null
+  const estMere = task?.id != null && tasks.some((t) => t.parent_id === task.id)
 
   if (!open) return null
 
@@ -346,7 +359,9 @@ export function TacheEditModal({
           fontSize: 12, fontWeight: 500, color: '#1F1B17',
           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         }}>
-          {mode === 'create' ? 'Nouvelle tâche' : task?.nom ?? 'Modifier la tâche'}
+          {mode === 'create'
+            ? (form.parent_id != null ? 'Nouvelle sous-tâche' : 'Nouvelle tâche')
+            : task?.nom ?? 'Modifier la tâche'}
         </span>
 
         <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
@@ -453,7 +468,11 @@ export function TacheEditModal({
                   ))}
                 </div>
 
-                {inputMode === 'duree' ? (
+                {estMere ? (
+                  <p style={{ fontSize: 12, color: '#5E5854', padding: '6px 0' }}>
+                    {form.duree ?? 1} jour(s) ouvré(s), d’après les sous-tâches
+                  </p>
+                ) : inputMode === 'duree' ? (
                   <input
                     type="number" min={1} value={form.duree ?? 1}
                     onChange={(e) => set('duree', Math.max(1, Number(e.target.value)))}
@@ -483,6 +502,14 @@ export function TacheEditModal({
 
             {/* Lot + Avancement — appariés pour gagner une ligne */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {mereDeLaSousTache ? (
+            <div>
+              <label style={LABEL}>Tâche mère</label>
+              <p style={{ fontSize: 12, color: '#1F1B17', padding: '6px 0', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {mereDeLaSousTache.num_tache} – {mereDeLaSousTache.nom}
+              </p>
+            </div>
+            ) : (
             <div>
               <label style={LABEL}>Lot</label>
               <select
@@ -500,7 +527,14 @@ export function TacheEditModal({
                 ))}
               </select>
             </div>
+            )}
 
+            {estMere ? (
+            <div>
+              <label style={LABEL}>Avancement : {form.avancement ?? 0}%</label>
+              <p style={{ fontSize: 11, color: '#9C9591', padding: '6px 0' }}>Calculé d’après les sous-tâches</p>
+            </div>
+            ) : (
             <div>
               <label style={LABEL}>Avancement : {form.avancement ?? 0}%</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -518,10 +552,11 @@ export function TacheEditModal({
                 />
               </div>
             </div>
+            )}
             </div>
 
             {/* Zone */}
-            {colorMode === 'zone' && zones.length > 0 && (
+            {colorMode === 'zone' && zones.length > 0 && !mereDeLaSousTache && (
               <div>
                 <label style={LABEL}>Zone</label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
@@ -687,8 +722,8 @@ export function TacheEditModal({
               </>)}
             </div>
 
-            {/* Segments supplémentaires */}
-            {mode === 'edit' && task?.id && (
+            {/* Segments supplémentaires — pas pour une sous-tâche */}
+            {mode === 'edit' && task?.id && task.parent_id == null && (
               <div style={{ borderTop: '0.5px solid rgba(0,0,0,0.08)', paddingTop: 8 }}>
                 <div style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',

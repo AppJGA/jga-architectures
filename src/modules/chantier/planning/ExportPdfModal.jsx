@@ -85,6 +85,8 @@ export function ExportPdfModal({
   zones = [], colorMode = 'lot', viewMode = 'day', groupMode = 'lot', rowHeight = 36,
   resume = false, ligneAvancement = false, onExportExcel,
   segments = AUCUN, dependances = [], periodes = AUCUN,
+  // Vue Détail d'une zone ou d'un lot : { titre, lignes } (lignes de l'écran)
+  detail = null,
 }) {
   const computed = useMemo(() => computeRange(tasks, segments, periodes), [tasks, segments, periodes])
 
@@ -173,6 +175,14 @@ export function ExportPdfModal({
     setCustomH(customW)
   }
 
+  // Vue Détail : ses lignes, réduites aux tâches de la période
+  const lignesDetail = useMemo(() => {
+    if (!detail) return null
+    const gardees = new Set(tachesInPeriod.map((t) => t.id))
+    return detail.lignes.filter((r) => r.type !== 'task-row' || gardees.has(r.task.id))
+  }, [detail, tachesInPeriod])
+  const resumeEffectif = exportResume && !detail
+
   // Mêmes paramètres pour l'aperçu et pour le PDF : ce qui se voit est ce
   // qui s'imprime
   const parametresPdf = useMemo(() => ({
@@ -198,13 +208,15 @@ export function ExportPdfModal({
     texteEntete: textes.entete,
     textePied: textes.pied,
     uneFeuille,
-    resume: exportResume,
-    ligneAvancement: exportLigneAvancement && !exportResume,
+    resume: resumeEffectif,
+    ligneAvancement: exportLigneAvancement && !resumeEffectif,
+    lignes: lignesDetail,
+    titreDetail: detail?.titre ?? '',
   }), [
     tachesInPeriod, lots, jalons, affaire, dateDebut, dateFin, headerDebut, headerFin,
     finalFormat.w, finalFormat.h, zones, exportColorMode, exportViewMode, segments,
-    dependances, periodes, exportDependances, exportGroupMode, exportDensity, textes, uneFeuille, exportResume,
-    exportLigneAvancement,
+    dependances, periodes, exportDependances, exportGroupMode, exportDensity, textes, uneFeuille, resumeEffectif,
+    exportLigneAvancement, lignesDetail, detail,
   ])
 
   const handleGenerate = () => {
@@ -375,6 +387,15 @@ export function ExportPdfModal({
           </div>
 
           {/* ── B0) DÉTAIL OU RÉSUMÉ ── */}
+          {detail ? (
+          <div>
+            <label style={LABEL}>Contenu</label>
+            <p style={{ fontSize: 12, color: '#1F1B17' }}>Détail · {detail.titre}</p>
+            <p style={{ fontSize: 11, color: '#9C9591', marginTop: 4, fontStyle: 'italic' }}>
+              Les tâches de la vue Détail et leurs sous-tâches.
+            </p>
+          </div>
+          ) : (
           <div>
             <label style={LABEL}>Contenu</label>
             <div style={{ display: 'flex', border: '0.5px solid rgba(0,0,0,0.15)', overflow: 'hidden' }}>
@@ -404,6 +425,7 @@ export function ExportPdfModal({
                 : 'Toutes les tâches. Pré-sélectionné selon l’écran.'}
             </p>
           </div>
+          )}
 
           {/* ── B1) NOMBRE DE FEUILLES ── */}
           <ChoixFeuilles uneFeuille={uneFeuille} onChange={setUneFeuille} />
@@ -538,17 +560,17 @@ export function ExportPdfModal({
 
             <label style={{
               display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, marginTop: 8,
-              cursor: exportResume ? 'default' : 'pointer',
-              color: exportResume ? '#C9C4C0' : '#5E5854',
+              cursor: resumeEffectif ? 'default' : 'pointer',
+              color: resumeEffectif ? '#C9C4C0' : '#5E5854',
             }}>
               <input
                 type="checkbox"
-                checked={exportLigneAvancement && !exportResume}
-                disabled={exportResume}
+                checked={exportLigneAvancement && !resumeEffectif}
+                disabled={resumeEffectif}
                 onChange={e => setExportLigneAvancement(e.target.checked)}
-                style={{ width: 14, height: 14, cursor: exportResume ? 'default' : 'pointer', accentColor: COULEUR_LIGNE_AVANCEMENT }}
+                style={{ width: 14, height: 14, cursor: resumeEffectif ? 'default' : 'pointer', accentColor: COULEUR_LIGNE_AVANCEMENT }}
               />
-              Afficher la ligne d’avancement{exportResume ? ' (vue Détail seulement)' : ''}
+              Afficher la ligne d’avancement{resumeEffectif ? ' (détail des tâches seulement)' : ''}
             </label>
           </div>
 
@@ -636,7 +658,8 @@ export function ExportPdfModal({
                   density: exportDensity, dateDebut, dateFin, tasks: tachesInPeriod,
                   viewMode: exportViewMode, colorMode: exportColorMode,
                   groupMode: zones.length > 0 ? exportGroupMode : 'lot',
-                  resume: exportResume,
+                  resume: resumeEffectif,
+                  lignes: lignesDetail,
                 })
                 onClose()
               }}

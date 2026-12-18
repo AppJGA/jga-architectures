@@ -49,6 +49,8 @@ export function exporterPlanningChantierExcel({
   tasks, lots, zones = [], segments = [], jalons = [], periodes = [], affaire = {},
   viewMode = 'day', colorMode = 'lot', groupMode = 'lot', density, dateDebut, dateFin,
   resume = false,
+  // Vue Détail (sous-tâches) : lignes toutes faites, au format de buildRowsByZone
+  lignes = null,
 }) {
   const dens = EXCEL_DENSITY[density] ?? EXCEL_DENSITY.normal
   const titreColonne = resume ? (groupMode === 'zone' && zones.length > 0 ? 'Zone' : 'Lot') : 'Tâche'
@@ -491,9 +493,9 @@ export function exporterPlanningChantierExcel({
   const groupeResume = groupMode === 'zone' && zones.length > 0 ? 'zone' : 'lot'
   if (resume) {
     resumePlanning({ tasks, segments, lots, zones, periodes, groupMode: groupeResume }).forEach(emitResumeRow)
-  } else if (groupMode === 'zone') {
-    // Mêmes lignes que la vue « Par zone » de l'éditeur
-    buildRowsByZone(tasks, zones, segments).forEach((row) => {
+  } else if (lignes || groupMode === 'zone') {
+    // Mêmes lignes que la vue « Par zone » de l'éditeur (ou que la vue Détail)
+    ;(lignes ?? buildRowsByZone(tasks, zones, segments)).forEach((row) => {
       if (row.type === 'header-zone') {
         emitGroupHeader(row.couleur ?? '#C9C4C0', (row.displayName ?? '').toUpperCase())
         return

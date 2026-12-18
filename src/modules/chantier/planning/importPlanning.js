@@ -61,7 +61,9 @@ const reprendre = (ligne, colonnes) => Object.fromEntries(
  * @returns null si la source n'a aucune tâche, sinon le plan d'import complet
  */
 export function preparerImport({ source, existant = {}, nouveauDebut = null, periodes = [] }) {
-  const taches = source?.taches ?? []
+  // Les sous-tâches (migration 093) ne s'importent pas : on importe une
+  // trame, le détail d'une zone se refait dans l'affaire d'accueil
+  const taches = (source?.taches ?? []).filter((t) => t.parent_id == null)
   if (!taches.length) return null
 
   const segments = source.segments ?? []
@@ -205,7 +207,7 @@ export function preparerImport({ source, existant = {}, nouveauDebut = null, per
 /** Résumé d'un planning source, pour la liste des affaires de la modale. */
 export function resumerSource(source) {
   return {
-    taches: source?.taches?.length ?? 0,
+    taches: (source?.taches ?? []).filter((t) => t.parent_id == null).length,
     jalons: source?.jalons?.length ?? 0,
     zones: source?.zones?.length ?? 0,
   }

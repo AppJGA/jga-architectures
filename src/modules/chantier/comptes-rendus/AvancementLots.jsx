@@ -4,6 +4,7 @@ import { useCr } from './CrContexte'
 import {
   avancementParLot, avancementGlobal, infosEcart, lignesAvancement,
 } from './avancementLogique'
+import { lignesAPointer } from '../planning/sousTaches'
 
 // Avancement des lots dans le compte rendu. Les chiffres viennent du planning
 // chantier ; pointer une tâche ici écrit dans le planning, pas à côté.
@@ -74,7 +75,7 @@ function ChampAvancement({ tache, onModifier, signalerErreur }) {
   )
 }
 
-function LigneLot({ ligne, taches, lectureSeule, onModifier, signalerErreur }) {
+function LigneLot({ ligne, taches, toutes, lectureSeule, onModifier, signalerErreur }) {
   const [ouvert, setOuvert] = useState(false)
   const Chevron = ouvert ? ChevronDown : ChevronRight
 
@@ -107,15 +108,22 @@ function LigneLot({ ligne, taches, lectureSeule, onModifier, signalerErreur }) {
             <p style={{ fontSize: 12, color: '#9C9591', padding: '8px 0' }}>
               Les tâches de ce lot ne sont plus au planning.
             </p>
-          ) : taches.map(t => (
+          ) : lignesAPointer(taches, toutes).map(({ tache: t, niveau, calculee }) => (
             <div key={t.id} style={{
               display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
               padding: '8px 0', borderBottom: '0.5px solid rgba(0,0,0,0.04)',
+              paddingLeft: niveau > 0 ? 24 : 0,
             }}>
               <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: '#9C9591', width: 46 }}>{t.num_tache}</span>
-              <span style={{ flex: 1, minWidth: 160, fontSize: 13, color: '#1F1B17' }}>{t.nom}</span>
-              {lectureSeule
-                ? <span style={{ fontSize: 13, fontWeight: 600, color: '#1F1B17' }}>{t.avancement ?? 0} %</span>
+              <span style={{ flex: 1, minWidth: 160, fontSize: 13, color: niveau > 0 ? '#5E5854' : '#1F1B17', fontWeight: calculee ? 600 : 400 }}>
+                {niveau > 0 && <span style={{ color: '#C9C4C0', marginRight: 4 }}>└</span>}
+                {t.nom}
+              </span>
+              {lectureSeule || calculee
+                ? <span title={calculee ? 'Calculé d’après les sous-tâches' : undefined}
+                    style={{ fontSize: 13, fontWeight: 600, color: '#1F1B17', fontStyle: calculee ? 'italic' : 'normal' }}>
+                    {t.avancement ?? 0} %{calculee ? ' · sous-tâches' : ''}
+                  </span>
                 : <ChampAvancement tache={t} onModifier={onModifier} signalerErreur={signalerErreur} />}
             </div>
           ))}
@@ -177,6 +185,7 @@ export function AvancementLots({ cr, planning, onModifierTache }) {
         <LigneLot
           key={l.lot_id ?? 'hors-lot'} ligne={l}
           taches={planning.taches.filter(t => (t.lot_id ?? null) === l.lot_id)}
+          toutes={planning.taches}
           lectureSeule={lectureSeule || l.gele}
           onModifier={onModifierTache} signalerErreur={signalerErreur}
         />

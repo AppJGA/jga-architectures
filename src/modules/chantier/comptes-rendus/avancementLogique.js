@@ -14,6 +14,7 @@
 // (voir `planning/types.js`) : une durée n'est jamais des jours calendaires.
 
 import { dureeEntre, dernierJourTache, parseDate } from '../planning/types'
+import { avecMeresCalculees, estSousTache } from '../planning/sousTaches'
 
 const borne = (v, min, max) => Math.min(max, Math.max(min, v))
 
@@ -46,7 +47,9 @@ export function partPrevue(tache, date, periodes = []) {
  */
 export function avancementParLot(taches, lots = [], { date, periodes = [] } = {}) {
   const parLot = new Map()
-  for (const t of taches ?? []) {
+  // Une tâche détaillée compte pour elle seule, avec l'avancement de ses
+  // sous-tâches (migration 093) : les compter aussi la pèserait deux fois
+  for (const t of avecMeresCalculees(taches ?? []).filter((x) => !estSousTache(x))) {
     const cle = t.lot_id ?? null
     if (!parLot.has(cle)) parLot.set(cle, [])
     parLot.get(cle).push(t)

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useCallback, useState, useEffect, useLayoutEffect } from 'react'
 import { IconeFacturation } from '../../../shared/planning/CaseFacturation'
-import { GitBranch } from 'lucide-react'
+import { GitBranch, ListTree } from 'lucide-react'
+import { actionsTacheChantier, estSousTache } from './sousTaches'
 import { MenuRadial, EditionBarre, BandeauLien } from '../../../shared/planning/MenuRadial'
 import { MarqueNotion } from '../../../shared/notion/MarqueNotion'
 import { ACTIONS_SEGMENT, actionsJalon } from '../../../shared/planning/positionsPetales'
@@ -346,6 +347,7 @@ export function GanttTimeline({
   periodes = [], dragOverTaskId = null,
   drawMode = false, onDrawCreate, scrollRef = null,
   resume = null, ligneAvancement = false,
+  meres = null, onTaskAddSousTache, sousTachesDisponibles = false,
 }) {
   const BAR_PAD = barPadFor(rowHeight)
   const weekWidth = WEEK_WIDTH_BASE * zoomLevel
@@ -1198,8 +1200,9 @@ export function GanttTimeline({
     if (action === 'params') onTaskClick(task)
     else if (action === 'dup') onTaskDuplicate?.(task)
     else if (action === 'segment') onTaskAddSegment?.(task)
+    else if (action === 'soustache') onTaskAddSousTache?.(task)
     else if (action === 'del') onTaskDelete?.(task)
-  }, [selectionTache, onTaskClick, onTaskDuplicate, onTaskAddSegment, onTaskDelete])
+  }, [selectionTache, onTaskClick, onTaskDuplicate, onTaskAddSegment, onTaskAddSousTache, onTaskDelete])
 
   // Bornes d'une barre pendant un geste : même calcul pour l'aperçu et au
   // relâchement, pour que la barre ne saute pas.
@@ -1782,6 +1785,7 @@ export function GanttTimeline({
                 segments={getSegmentsForTache ? getSegmentsForTache(row.task.id) : []}
                 visibleSegmentIds={row.visibleSegmentIds}
                 showMainBar={row.showMainBar !== false}
+                mere={meres?.has(row.task.id) ?? false} niveau={row.niveau ?? 0}
                 zones={zones}
                 isDragging={draggingBar === row.task.id}
                 draggingSegmentId={draggingSegment?.segmentId ?? null}
@@ -1812,7 +1816,7 @@ export function GanttTimeline({
                 {lotTasks.map((task) => (
                   <TaskBarRow
                     key={task.id}
-                    task={tacheAffichee(task)} lot={lot}
+                    task={tacheAffichee(task)} lot={lot} mere={meres?.has(task.id) ?? false}
                         enEdition={selectionTache?.id === task.id && ['move', 'resize'].includes(selection?.mode)}
                     onSegmentTap={toucherSegment}
                 enAccroche={enAccroche} onAccrocherBord={accrocherBord}
@@ -1851,7 +1855,7 @@ export function GanttTimeline({
                 {unassigned.map((task) => (
                   <TaskBarRow
                     key={task.id}
-                    task={tacheAffichee(task)} lot={null}
+                    task={tacheAffichee(task)} lot={null} mere={meres?.has(task.id) ?? false}
                         enEdition={selectionTache?.id === task.id && ['move', 'resize'].includes(selection?.mode)}
                     onSegmentTap={toucherSegment}
                 enAccroche={enAccroche} onAccrocherBord={accrocherBord}
@@ -1981,6 +1985,11 @@ export function GanttTimeline({
                 barre={barre}
                 numero={lot ? `${lot.num_lot ?? String(lot.numero ?? '').padStart(2, '0')}-${selectionTache.num_tache}` : selectionTache.num_tache}
                 duree={`${selectionTache.duree} j`}
+                actions={actionsTacheChantier({
+                  mere: meres?.has(selectionTache.id) ?? false,
+                  sousTache: estSousTache(selectionTache),
+                  disponible: sousTachesDisponibles,
+                })}
                 onAction={actionMenu}
                 onFermer={() => setSelection(null)}
               />
@@ -2301,7 +2310,7 @@ function TaskBarRow({
   onSegmentResizeStart, resizingSegmentId,
   onBarDragStart, onBarClick, onConnectionPointClick, onConnectionPointHover,
   enEdition = false, onSegmentTap, segmentEnEditionId = null,
-  enAccroche = false, onAccrocherBord,
+  enAccroche = false, onAccrocherBord, mere = false, niveau = 0,
 }) {
   const [isHovered, setIsHovered] = useState(false)
   const color = barColor ?? lot?.couleur ?? '#94a3b8'
@@ -2339,7 +2348,9 @@ function TaskBarRow({
 
   // Barre en cours d'édition (Déplacer / Allonger) : légèrement agrandie et
   // soulevée, comme dans la maquette
-  const barTop = enEdition ? Math.max(0, BAR_PAD - 2) : BAR_PAD
+  // Une sous-tâche est un peu plus fine que sa mère
+  const retraitSousTache = niveau > 0 ? Math.max(2, Math.round(rowHeight * 0.1)) : 0
+  const barTop = (enEdition ? Math.max(0, BAR_PAD - 2) : BAR_PAD) + retraitSousTache
 
   const barTitle = task.appro_actif && task.appro_duree
     ? `${task.nom} · Délai avant : ${task.appro_duree}j${task.appro_materiau ? ` (${task.appro_materiau})` : ''}`
@@ -2383,8 +2394,8 @@ function TaskBarRow({
       >
         {pauses.length > 0 && <FondAvecPauses pauses={pauses} couleur={color} largeur={width} />}
 
-        {/* Resize gauche */}
-        <div
+        {/* Resize gauche — pas pour une mère : sa durée est celle de ses sous-tâches */}
+        {!mere && <div
           data-handle="left"
           style={{
             position: 'absolute', left: 0, top: 0, bottom: 0,
@@ -2398,7 +2409,7 @@ function TaskBarRow({
           onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}
         >
           <div style={{ height: 12, width: 1, backgroundColor: 'rgba(255,255,255,0.4)', pointerEvents: 'none' }} />
-        </div>
+        </div>}
 
         {/* Avancement */}
         {task.avancement > 0 && (
@@ -2411,7 +2422,7 @@ function TaskBarRow({
         )}
 
         {/* Resize droite */}
-        <div
+        {!mere && <div
           data-handle="right"
           style={{
             position: 'absolute', right: 0, top: 0, bottom: 0,
@@ -2424,7 +2435,7 @@ function TaskBarRow({
           onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}
         >
           <div style={{ height: 12, width: 1, backgroundColor: 'rgba(255,255,255,0.4)', pointerEvents: 'none' }} />
-        </div>
+        </div>}
       </div>}
 
       {/* Label à droite de la barre */}
@@ -2443,6 +2454,11 @@ function TaskBarRow({
         userSelect: 'none',
         zIndex: 10,
       }}>
+        {mere && (
+          <span title="Tâche détaillée en sous-tâches" style={{ display: 'inline-flex', marginRight: 4, color: '#9C9591' }}>
+            <ListTree size={11} strokeWidth={1.75} />
+          </span>
+        )}
         {task.nom}
         {task.avancement > 0 && task.avancement < 100 && (
           <span style={{ marginLeft: 4, fontSize: 10, color: '#9C9591' }}>

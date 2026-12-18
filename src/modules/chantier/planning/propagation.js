@@ -25,6 +25,7 @@
 // puis de la persister.
 
 import { parseDate, formatDateISO, addWorkingDays, applyLag, computeLag, estBloque } from './types'
+import { enveloppe, ecartOuvre, decalerDate } from './sousTaches'
 
 // Garde-fou contre les dépendances cycliques (A→B→A) : au-delà, on s'arrête en
 // signalant plutôt que de boucler indéfiniment.
@@ -120,13 +121,20 @@ function debutAuPlusTot(key, parentEdges, snapshot, periodes) {
  * Calcule toutes les entités à décaler après le déplacement/redimensionnement
  * d'une tâche ou d'un segment.
  *
- * @returns Map<cléEntité, { type, id, debut }> — les descendantes à mettre à
- *          jour ; l'entité modifiée elle-même n'y figure jamais.
+ * Sous-tâches (migration 093) : une sous-tâche décalée recalcule l'enveloppe
+ * de sa mère — l'entrée de la mère porte alors `enveloppe: true` et sa
+ * nouvelle durée ; une mère décalée (par l'utilisateur ou par un lien) décale
+ * ses sous-tâches du même écart en jours ouvrés, sauf `deplacerSousTaches`
+ * faux (simple recalcul d'enveloppe, après une sous-tâche supprimée).
+ *
+ * @returns Map<cléEntité, { type, id, debut, duree, enveloppe? }> — les
+ *          entités à mettre à jour ; l'entité modifiée elle-même n'y figure
+ *          que si l'enveloppe de ses sous-tâches la corrige (`enveloppe`).
  */
 export function propagateAllDependencies({
   tasks, segments, dependances,
   changedType, changedId, newDebut, newDuree,
-  periodes = [],
+  periodes = [], deplacerSousTaches = true,
 }) {
   const snapshot = instantaneDates(tasks, segments)
 
@@ -139,9 +147,49 @@ export function propagateAllDependencies({
   const childEdges = buildChildEdges(parentEdges)
   const earliestStart = (key) => debutAuPlusTot(key, parentEdges, snapshot, periodes)
 
+  // Hiérarchie mère → sous-tâches
+  const mereDe = new Map()
+  const sousTachesDe = new Map()
+  tasks.forEach((t) => {
+    if (t.parent_id == null) return
+    mereDe.set(t.id, t.parent_id)
+    if (!sousTachesDe.has(t.parent_id)) sousTachesDe.set(t.parent_id, [])
+    sousTachesDe.get(t.parent_id).push(t.id)
+  })
+
   const updates = new Map()
   const queue = [changedKey]
   let steps = 0
+
+  const mettreAJour = (key, champs) => {
+    const maj = { ...snapshot.get(key), ...champs }
+    snapshot.set(key, maj)
+    updates.set(key, maj)
+    queue.push(key)
+  }
+  // Mère décalée : ses sous-tâches suivent, du même écart ouvré
+  const deplacerSousTachesDe = (mereId, ancienDebut, nouveauDebut) => {
+    const ids = sousTachesDe.get(mereId)
+    if (!ids || !ancienDebut || !nouveauDebut || ancienDebut === nouveauDebut) return
+    const ecart = ecartOuvre(ancienDebut, nouveauDebut, periodes)
+    if (!ecart) return
+    ids.forEach((id) => {
+      const cle = entityKey('task', id)
+      const st = snapshot.get(cle)
+      if (!st?.debut || cle === changedKey) return
+      mettreAJour(cle, { debut: decalerDate(st.debut, ecart, periodes) })
+    })
+  }
+  // Sous-tâche décalée : la mère reprend l'enveloppe de ses sous-tâches
+  const recalerMere = (mereId) => {
+    const cle = entityKey('task', mereId)
+    const mere = snapshot.get(cle)
+    const env = enveloppe((sousTachesDe.get(mereId) ?? []).map((id) => snapshot.get(entityKey('task', id))).filter(Boolean), periodes)
+    if (!mere || !env || (env.debut === mere.debut && env.duree === Number(mere.duree))) return
+    mettreAJour(cle, { debut: env.debut, duree: env.duree, enveloppe: true })
+  }
+
+  if (changedType === 'task' && deplacerSousTaches) deplacerSousTachesDe(changedId, changed.debut, newDebut)
 
   while (queue.length > 0) {
     if (++steps > MAX_PROPAGATION_STEPS) {
@@ -150,6 +198,9 @@ export function propagateAllDependencies({
     }
 
     const parentKey = queue.shift()
+
+    const [typeCle, idCle] = [snapshot.get(parentKey)?.type, snapshot.get(parentKey)?.id]
+    if (typeCle === 'task' && mereDe.has(idCle)) recalerMere(mereDe.get(idCle))
 
     ;(childEdges.get(parentKey) ?? []).forEach((childKey) => {
       // L'entité que l'utilisateur vient de déplacer reste où il l'a posée,
@@ -170,9 +221,35 @@ export function propagateAllDependencies({
       snapshot.set(childKey, updated)
       updates.set(childKey, updated)
       queue.push(childKey)
+      if (child.type === 'task') deplacerSousTachesDe(child.id, child.debut, newChildDebut)
     })
   }
 
+  return updates
+}
+
+/**
+ * Mères à recaler sur leurs sous-tâches, après ce qui déplace des tâches sans
+ * passer par la propagation (décalage du planning, fermetures modifiées) :
+ * les mêmes entrées que la propagation, `enveloppe: true`.
+ *
+ * @param tasks les tâches après le changement
+ * @returns Map<cléEntité, { type, id, debut, duree, enveloppe }>
+ */
+export function recalerEnveloppes(tasks, periodes = []) {
+  const sousTachesDe = new Map()
+  tasks.forEach((t) => {
+    if (t.parent_id == null) return
+    if (!sousTachesDe.has(t.parent_id)) sousTachesDe.set(t.parent_id, [])
+    sousTachesDe.get(t.parent_id).push(t)
+  })
+  const updates = new Map()
+  sousTachesDe.forEach((liste, mereId) => {
+    const mere = tasks.find((t) => t.id === mereId)
+    const env = enveloppe(liste, periodes)
+    if (!mere || !env || (env.debut === mere.debut && env.duree === Number(mere.duree))) return
+    updates.set(entityKey('task', mereId), { type: 'task', id: mereId, debut: env.debut, duree: env.duree, enveloppe: true })
+  })
   return updates
 }
 

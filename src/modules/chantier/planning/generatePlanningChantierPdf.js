@@ -549,6 +549,9 @@ function buildHtml({
   groupMode = 'lot', density = 'normal',
   texteEntete = '', textePied = '', apercu = false, uneFeuille = true,
   resume = false, ligneAvancement = false,
+  // Vue Détail d'une zone ou d'un lot (sous-tâches) : lignes toutes faites,
+  // au format de `buildRowsByZone`, et le titre de la vue
+  lignes = null, titreDetail = '',
 }) {
   const dens = densityConfig(density)
   const dStart = parseDate(dateDebut)
@@ -629,11 +632,11 @@ function buildHtml({
   if (resume) {
     resumePlanning({ tasks, segments, lots, zones, periodes, groupMode: groupeResume })
       .forEach(ligne => { lotsRows += buildResumeRow(ligne, days, dayWidths, jalons, rowCtx) })
-  } else if (groupMode === 'zone') {
+  } else if (lignes || groupMode === 'zone') {
     // Mêmes lignes que la vue « Par zone » de l'éditeur : une tâche peut
     // apparaître dans plusieurs zones — une fois avec sa barre principale, une
-    // fois par ses seuls segments.
-    buildRowsByZone(tasks, zones, segments).forEach(row => {
+    // fois par ses seuls segments. La vue Détail fournit les siennes.
+    ;(lignes ?? buildRowsByZone(tasks, zones, segments)).forEach(row => {
       if (row.type === 'header-zone') {
         const couleur = echapperHtml(row.couleur ?? '#C9C4C0')
         lotsRows += `<tr>
@@ -759,6 +762,7 @@ function buildHtml({
     </div>
     <div class="header-period">${periodeStr}</div>
     ${resume ? `<div class="header-sub" style="margin-top:1mm">Résumé : une barre par ${groupeResume}</div>` : ''}
+    ${titreDetail ? `<div class="header-sub" style="margin-top:1mm">Détail · ${echapperHtml(titreDetail)}</div>` : ''}
   </div>
 </div>
 

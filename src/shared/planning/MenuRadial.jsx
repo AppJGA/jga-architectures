@@ -20,6 +20,8 @@ const ICONES = {
   dup: <><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
   // Deux barres à la suite, la seconde marquée d'un + : un segment qui s'ajoute
   segment: <><rect x="2" y="9" width="10" height="6" rx="1" /><path d="M18 7v10M13 12h10" /></>,
+  // Une barre et, dessous, ses deux sous-barres en retrait : la découper
+  soustache: <><rect x="2" y="3" width="20" height="5" rx="1" /><path d="M5 8v9.5M5 12.5h4M5 17.5h4" /><rect x="9" y="11" width="8" height="3" rx="0.5" /><rect x="9" y="16" width="12" height="3" rx="0.5" /></>,
   del: <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />,
   // Maillons de chaîne : accrocher un jalon à une barre, ou l'en détacher
   accrocher: <><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></>,
@@ -49,6 +51,7 @@ const ACTIONS = [
   { action: 'move', libelle: 'Déplacer' },
   { action: 'resize', libelle: 'Allonger' },
   { action: 'segment', libelle: 'Segment' },
+  { action: 'soustache', libelle: 'Sous-tâche' },
   { action: 'dep', libelle: 'Lier' },
   { action: 'accrocher', libelle: 'Accrocher' },
   { action: 'detacher', libelle: 'Détacher' },

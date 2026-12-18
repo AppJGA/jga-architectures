@@ -1,5 +1,43 @@
 import { useState } from 'react'
-import { Pencil, GripVertical } from 'lucide-react'
+import { Pencil, GripVertical, ListTree } from 'lucide-react'
+
+// « Détailler » une zone ou un lot : ouvre la vue Détail (sous-tâches). Reste
+// actif en lecture seule : c'est une façon de regarder, pas de modifier.
+function BoutonDetailler({ onClick, nom }) {
+  return (
+    <button
+      type="button"
+      data-consultation="libre"
+      title={`Détailler ${nom} : découper ses tâches en sous-tâches`}
+      onClick={(e) => { e.stopPropagation(); onClick() }}
+      style={{
+        marginLeft: 'auto', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4,
+        padding: '3px 7px', fontSize: 11, fontWeight: 500, cursor: 'pointer',
+        color: 'var(--affaire-accent, #E8602C)', background: 'white',
+        border: '0.5px solid var(--affaire-accent, #E8602C)', borderRadius: 2,
+        minHeight: 0,
+      }}
+    >
+      <ListTree size={12} strokeWidth={1.75} />
+      Détailler
+    </button>
+  )
+}
+
+// Avancement d'une tâche détaillée : calculé d'après ses sous-tâches, pas saisi
+function AvancementCalcule({ valeur, compact }) {
+  return (
+    <span
+      title="Calculé d'après les sous-tâches"
+      style={{
+        width: 46, textAlign: 'center', fontSize: compact ? 10 : 11, color: '#5E5854',
+        fontVariantNumeric: 'tabular-nums', fontStyle: 'italic',
+      }}
+    >
+      {valeur ?? 0} %
+    </span>
+  )
+}
 
 function getBarColor(task, lotColor, zones, colorMode) {
   if (colorMode === 'zone') {
@@ -63,7 +101,7 @@ function ChampAvancement({ valeur, onValider, style, onFocus, onBlur }) {
 export function GanttSidebar({
   tasks, lots, rows = null, rowHeight, headerHeight, onEdit, onAvancementChange, zones = [], colorMode = 'lot',
   onReorderTask, dragOverTaskId = null, onDragOverTaskChange, tacheSelectionneeId = null,
-  resume = null,
+  resume = null, meres = null, onDetailler = null, enDetail = false,
 }) {
   const [draggedTaskId, setDraggedTaskId] = useState(null)
 
@@ -76,6 +114,7 @@ export function GanttSidebar({
       <ZoneGroupedSidebar
         rows={rows} lots={lots} rowHeight={rowHeight} headerHeight={headerHeight}
         onEdit={onEdit} onAvancementChange={onAvancementChange} tacheSelectionneeId={tacheSelectionneeId}
+        meres={meres} onDetailler={enDetail ? null : onDetailler}
       />
     )
   }
@@ -153,9 +192,10 @@ export function GanttSidebar({
             }}>
               {lot.num_lot} – {lot.nom}
             </span>
+            {onDetailler && <BoutonDetailler nom={`le lot ${lot.num_lot}`} onClick={() => onDetailler({ type: 'lot', id: lot.id })} />}
           </div>
           {lotTasks.map((task) => (
-            <TaskRow key={task.id} task={task} lotColor={getBarColor(task, lot.couleur, zones, colorMode)} rowHeight={rowHeight}
+            <TaskRow key={task.id} task={task} mere={meres?.has(task.id) ?? false} lotColor={getBarColor(task, lot.couleur, zones, colorMode)} rowHeight={rowHeight}
               onEdit={onEdit} onAvancementChange={onAvancementChange} {...dragHandlers}
               selectionnee={task.id === tacheSelectionneeId} />
           ))}
@@ -174,9 +214,10 @@ export function GanttSidebar({
             <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#9C9591' }}>
               Sans lot
             </span>
+            {onDetailler && <BoutonDetailler nom="les tâches sans lot" onClick={() => onDetailler({ type: 'lot', id: null })} />}
           </div>
           {unassigned.map((task) => (
-            <TaskRow key={task.id} task={task} lotColor={getBarColor(task, '#94a3b8', zones, colorMode)} rowHeight={rowHeight}
+            <TaskRow key={task.id} task={task} mere={meres?.has(task.id) ?? false} lotColor={getBarColor(task, '#94a3b8', zones, colorMode)} rowHeight={rowHeight}
               onEdit={onEdit} onAvancementChange={onAvancementChange} {...dragHandlers}
               selectionnee={task.id === tacheSelectionneeId} />
           ))}
@@ -191,7 +232,7 @@ export function GanttSidebar({
 const FOND_SELECTION = 'rgba(232,96,44,0.06)'
 
 function TaskRow({
-  task, lotColor, rowHeight, onEdit, onAvancementChange, selectionnee = false,
+  task, lotColor, rowHeight, onEdit, onAvancementChange, selectionnee = false, mere = false,
   draggedTaskId, dragOverTaskId, handleTaskDragStart, handleTaskDragEnd, handleTaskDragOver, handleTaskDrop,
 }) {
   const isDragOver = dragOverTaskId === task.id && draggedTaskId !== task.id
@@ -263,7 +304,7 @@ function TaskRow({
 
       {/* Avancement input */}
       <div style={{ width: 56, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <ChampAvancement
+        {mere ? <AvancementCalcule valeur={task.avancement} compact={compact} /> : <ChampAvancement
           valeur={task.avancement}
           onValider={(v) => onAvancementChange(task.id, v)}
           style={{
@@ -273,7 +314,7 @@ function TaskRow({
           }}
           onFocus={e => { e.target.style.borderColor = '#E8602C'; e.target.style.boxShadow = '0 0 0 2px rgba(224,90,30,0.1)' }}
           onBlur={e => { e.target.style.borderColor = 'rgba(0,0,0,0.15)'; e.target.style.boxShadow = 'none' }}
-        />
+        />}
       </div>
 
       {/* Edit button */}
@@ -302,7 +343,9 @@ function TaskRow({
 // réorganisation ici : l'ordre des lignes dans une zone reflète l'ordre par lot,
 // et une tâche peut apparaître sur plusieurs lignes, ce que la réorganisation
 // (au sein d'un seul lot) ne gère pas.
-function ZoneGroupedSidebar({ rows, lots, rowHeight, headerHeight, onEdit, onAvancementChange, tacheSelectionneeId }) {
+function ZoneGroupedSidebar({
+  rows, lots, rowHeight, headerHeight, onEdit, onAvancementChange, tacheSelectionneeId, meres = null, onDetailler = null,
+}) {
   const { compact, nomFontSize, inputHeight, puceHeight, numFontSize } = rowMetrics(rowHeight)
 
   return (
@@ -341,6 +384,9 @@ function ZoneGroupedSidebar({ rows, lots, rowHeight, headerHeight, onEdit, onAva
               }}>
                 {row.displayName}
               </span>
+              {onDetailler && row.zoneId != null && (
+                <BoutonDetailler nom={`la zone ${row.displayName}`} onClick={() => onDetailler({ type: 'zone', id: row.zoneId })} />
+              )}
             </div>
           )
         }
@@ -348,6 +394,8 @@ function ZoneGroupedSidebar({ rows, lots, rowHeight, headerHeight, onEdit, onAva
         const lot = lots.find((l) => l.id === row.lotId)
         const isDuplicate = row.showMainBar === false
         const selectionnee = !isDuplicate && row.task.id === tacheSelectionneeId
+        const sousTache = (row.niveau ?? 0) > 0
+        const mere = meres?.has(row.task.id) ?? false
 
         return (
           <div
@@ -372,21 +420,25 @@ function ZoneGroupedSidebar({ rows, lots, rowHeight, headerHeight, onEdit, onAva
             {/* Nom — italique sur une ligne dupliquée (segments seulement) */}
             <button
               style={{
-                flex: 1, minWidth: 0, textAlign: 'left', fontSize: nomFontSize, color: '#1F1B17',
+                flex: 1, minWidth: 0, textAlign: 'left', fontSize: sousTache ? nomFontSize - 1 : nomFontSize,
+                color: sousTache ? '#5E5854' : '#1F1B17', fontWeight: mere ? 600 : 400,
+                paddingLeft: sousTache ? 14 : 0,
                 fontStyle: isDuplicate ? 'italic' : 'normal',
                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                 background: 'none', border: 'none', cursor: 'pointer', padding: 0,
               }}
               onClick={() => onEdit(row.task)}
               onMouseEnter={e => e.currentTarget.style.color = '#E8602C'}
-              onMouseLeave={e => e.currentTarget.style.color = '#1F1B17'}
+              onMouseLeave={e => e.currentTarget.style.color = sousTache ? '#5E5854' : '#1F1B17'}
             >
+              {sousTache && <span style={{ color: '#C9C4C0', marginRight: 4 }}>└</span>}
               {row.displayName}
             </button>
 
             {/* Avancement — seulement sur la ligne principale de la tâche */}
             <div style={{ width: 56, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {!isDuplicate && (
+              {!isDuplicate && mere && <AvancementCalcule valeur={row.task.avancement} compact={compact} />}
+              {!isDuplicate && !mere && (
                 <ChampAvancement
                   valeur={row.task.avancement}
                   onValider={(v) => onAvancementChange(row.task.id, v)}

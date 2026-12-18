@@ -11,6 +11,7 @@ import { AnnotationPhoto } from './AnnotationPhoto'
 import { compresserPhoto } from './compressionPhoto'
 import { PhotosContexte } from './usePhotosRemarque'
 import { avancementParLot, avancementGlobal, infosEcart, lignesAvancement, bornerAvancement } from './avancementLogique'
+import { lignesAPointer } from '../planning/sousTaches'
 import { MentionConvocation, CompteurConvoquesAbsents, FOND_ABSENT, ROUGE_ABSENT } from './MentionConvocation'
 import { convocationDe, estConvoqueAbsent, convoquesAbsents } from './convocationLogique'
 
@@ -646,14 +647,16 @@ export function PanneauAvancement({ cr, planning, onModifierTache, lectureSeule,
                   </button>
                   {deplie && (
                     <div style={{ borderTop: '0.5px solid rgba(0,0,0,0.06)', padding: '4px 14px 10px' }}>
-                      {taches.map(t => (
-                        <div key={t.id} style={{ padding: '8px 0', borderBottom: '0.5px solid rgba(0,0,0,0.04)' }}>
-                          <p style={{ fontSize: 14, color: '#1F1B17', marginBottom: 6 }}>
+                      {lignesAPointer(taches, planning.taches).map(({ tache: t, niveau, calculee }) => (
+                        <div key={t.id} style={{ padding: '8px 0', borderBottom: '0.5px solid rgba(0,0,0,0.04)', paddingLeft: niveau > 0 ? 24 : 0 }}>
+                          <p style={{ fontSize: 14, color: niveau > 0 ? '#5E5854' : '#1F1B17', marginBottom: calculee ? 0 : 6, fontWeight: calculee ? 600 : 400 }}>
                             <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: '#9C9591', marginRight: 8 }}>{t.num_tache}</span>
+                            {niveau > 0 && <span style={{ color: '#C9C4C0', marginRight: 4 }}>└</span>}
                             {t.nom}
                             <span style={{ marginLeft: 8, fontWeight: 600 }}>{t.avancement ?? 0} %</span>
+                            {calculee && <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 400, color: '#9C9591', fontStyle: 'italic' }}>d’après les sous-tâches</span>}
                           </p>
-                          {!(lectureSeule || l.gele) && (
+                          {!(lectureSeule || l.gele || calculee) && (
                             // Remonté quand l'avancement enregistré change : le curseur repart de lui
                             <ReglageAvancement key={t.avancement ?? 0} valeur={t.avancement ?? 0} onValider={(v) => pointer(t, v)} />
                           )}

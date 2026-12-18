@@ -6,13 +6,18 @@ import { preparerImport } from './importPlanning'
 import { chargerPlanningSource, ecrireImport } from './importEcriture'
 import { usePincementZoom } from '../../../shared/planning/usePincementZoom'
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { segmentParDefautTache } from './segmentParDefaut'
-import { Trash2, X, ZoomIn, ZoomOut, Calendar, Eye, Layers, Palette } from 'lucide-react'
+import { Trash2, X, ZoomIn, ZoomOut, Calendar, Eye, Layers, Palette, ArrowLeft, ListTree } from 'lucide-react'
 import { parseDate, formatDateISO, addWorkingDays, addWorkingDaysBlocked, dernierJourTache } from './types'
 import {
   propagateAllDependencies, endDateChanged, entityKey, reconcilierLienHistorique, lagsDependancesCible,
-  propagerDepuisRacines, skipBlockedPeriods,
+  propagerDepuisRacines, skipBlockedPeriods, recalerEnveloppes,
 } from './propagation'
+import {
+  tachesGenerales, enfantsParMere, avecMeresCalculees, sousTacheParDefaut, lireDetail, ecrireDetail,
+  lignesDetail, lienInterdit, estSousTache,
+} from './sousTaches'
 import { buildRowsByZone } from './groupByZone'
 import { resumePlanning } from './resumeLogique'
 import { COULEUR_LIGNE_AVANCEMENT } from './ligneAvancement'
@@ -55,6 +60,27 @@ function getNextAvailableDate(tasks) {
 
   if (!maxEnd) return new Date()
   return addWorkingDays(maxEnd, 1)
+}
+
+// La tâche elle-même peut revenir de la propagation, corrigée par l'enveloppe
+// de ses sous-tâches : la correction rejoint sa propre écriture, pour ne
+// jamais écrire deux fois la même ligne en parallèle.
+function retirerPropre(cascades, id) {
+  const cle = entityKey('task', id)
+  const u = cascades.get(cle)
+  if (!u) return null
+  cascades.delete(cle)
+  return { debut: u.debut, duree: u.duree }
+}
+
+const LIEN_INTERDIT = 'Une tâche et ses sous-tâches ne se lient pas : la tâche suit déjà ses sous-tâches'
+
+// Tâches telles qu'après une cascade
+function appliquerCascade(taches, cascades) {
+  return taches.map((t) => {
+    const u = cascades.get(entityKey('task', t.id))
+    return u ? { ...t, debut: u.debut, ...(u.enveloppe ? { duree: u.duree } : {}) } : t
+  })
 }
 
 // Densité déduite de la hauteur de ligne active dans l'éditeur
@@ -112,6 +138,19 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
   const [createDefaults, setCreateDefaults] = useState(null)
   // Tâche touchée sur la timeline, repérée aussi dans la sidebar
   const [tacheSelectionneeId, setTacheSelectionneeId] = useState(null)
+  // Vue Détail d'une zone ou d'un lot (sous-tâches), dans l'adresse : `?detail=zone:<id>`
+  const [parametres, setParametres] = useSearchParams()
+  const detail = useMemo(() => lireDetail(parametres.get('detail')), [parametres])
+  const ouvrirDetail = useCallback((cible) => {
+    setParametres((p) => {
+      const suite = new URLSearchParams(p)
+      if (cible) suite.set('detail', ecrireDetail(cible))
+      else suite.delete('detail')
+      return suite
+    })
+  }, [setParametres])
+  // Colonne `parent_id` (migration 093) : lue sur les tâches chargées
+  const [sousTachesDisponibles, setSousTachesDisponibles] = useState(true)
   const savedScrollRef = useRef(0)
 
   const [colorMode, setColorMode] = useState(
@@ -227,20 +266,42 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
 
   // ── Lignes d'affichage en mode "Par zone" (null en mode "Par lot", auquel cas
   // GanttSidebar/GanttTimeline conservent leur regroupement par lot habituel) ────
+  // Sous-tâches (migration 093) : le planning général ne montre que les
+  // tâches, la vue Détail d'une zone ou d'un lot y ajoute leurs sous-tâches.
+  // L'avancement d'une mère se recalcule ici pour suivre un pointage avant
+  // que la base l'ait fait.
+  const meres = useMemo(() => new Set(enfantsParMere(tasks).keys()), [tasks])
+  const tachesAffichage = useMemo(() => avecMeresCalculees(sortedTasks), [sortedTasks])
+  const tachesGeneral = useMemo(() => tachesGenerales(tachesAffichage), [tachesAffichage])
+  const tachesVue = detail ? tachesAffichage : tachesGeneral
+
   const rows = useMemo(
-    () => (groupMode === 'zone' ? buildRowsByZone(sortedTasks, zones, segments) : null),
-    [groupMode, sortedTasks, zones, segments]
+    () => (detail
+      ? lignesDetail({ tasks: tachesAffichage, segments, zones, lots, detail })
+      : groupMode === 'zone' ? buildRowsByZone(tachesGeneral, zones, segments) : null),
+    [detail, groupMode, tachesAffichage, tachesGeneral, zones, lots, segments]
   )
+
+  // Export de la vue Détail : ses lignes (sous-tâches marquées en retrait) et
+  // ses seules tâches, pour que la période proposée soit celle de la zone
+  const exportDetail = useMemo(() => {
+    if (!detail || !rows) return null
+    const lignes = rows.map((r) => (r.type === 'task-row' && r.niveau > 0
+      ? { ...r, displayName: `\u2003└ ${r.displayName}` }
+      : r))
+    const ids = new Set(rows.filter((r) => r.type === 'task-row').map((r) => r.task.id))
+    return { titre: rows[0]?.displayName ?? '', lignes, taches: tachesAffichage.filter((t) => ids.has(t.id)) }
+  }, [detail, rows, tachesAffichage])
 
   // Lignes du résumé : le même calcul que le PDF et l'Excel
   const lignesResume = useMemo(
-    () => (vueResume
+    () => (vueResume && !detail
       ? resumePlanning({
-          tasks: sortedTasks, segments, lots, zones, periodes,
+          tasks: tachesGeneral, segments, lots, zones, periodes,
           groupMode: groupMode === 'zone' && zones.length > 0 ? 'zone' : 'lot',
         })
       : null),
-    [vueResume, sortedTasks, segments, lots, zones, periodes, groupMode]
+    [vueResume, detail, tachesGeneral, segments, lots, zones, periodes, groupMode]
   )
 
   // ── Scroll sync ───────────────────────────────────────────────────────────────
@@ -411,6 +472,7 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
     })))
 
     if (resTaches) {
+      if (resTaches.length > 0) setSousTachesDisponibles('parent_id' in resTaches[0])
       setTasks(resTaches.map((t) => ({
         ...t,
         debut: typeof t.debut === 'string' ? t.debut.split('T')[0] : formatDateISO(new Date(t.debut)),
@@ -468,7 +530,10 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
       const own = ownChanges?.[t.id]
       const cascade = cascades.get(entityKey('task', t.id))
       if (!own && !cascade) return t
-      return { ...t, ...(own ?? {}), ...(cascade ? { debut: cascade.debut } : {}) }
+      return {
+        ...t, ...(own ?? {}),
+        ...(cascade ? { debut: cascade.debut, ...(cascade.enveloppe ? { duree: cascade.duree } : {}) } : {}),
+      }
     }))
     cascades.forEach((u) => {
       if (u.type === 'segment') updateSegmentLocal(u.id, { date_debut: u.debut })
@@ -484,7 +549,7 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
         ...[...cascades.values()].map((u) =>
           u.type === 'segment'
             ? updateSegment(u.id, { date_debut: u.debut })
-            : supabase.from('planning').update({ debut: u.debut }).eq('id', u.id)
+            : supabase.from('planning').update(u.enveloppe ? { debut: u.debut, duree: u.duree } : { debut: u.debut }).eq('id', u.id)
         ),
       ])
       const failed = results.find((r) => r?.error)
@@ -497,6 +562,21 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
       ecrituresEnCours.current--
     }
   }, [updateSegment, signalerEchec])
+
+  // Mères recalées sur leurs sous-tâches, et ce qui suit d'elles, après un
+  // changement qui ne passe pas par la propagation (décalage, fermetures,
+  // sous-tâche supprimée). Complète `cascades` et la rend.
+  const avecEnveloppes = useCallback((cascades, tachesApres, periodesApres = periodes) => {
+    recalerEnveloppes(tachesApres, periodesApres).forEach((u, cle) => {
+      cascades.set(cle, u)
+      propagateAllDependencies({
+        tasks: tachesApres, segments, dependances, periodes: periodesApres,
+        changedType: 'task', changedId: u.id, newDebut: u.debut, newDuree: u.duree,
+        deplacerSousTaches: false,
+      }).forEach((v, k) => { if (k !== cle) cascades.set(k, v) })
+    })
+    return cascades
+  }, [segments, dependances, periodes])
 
   // ── Task save ─────────────────────────────────────────────────────────────────
   const handleSaveTask = async (taskData) => {
@@ -519,8 +599,16 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
       // Délai après
       delai_apres: taskData.delai_apres ?? 0,
       label_apres: (taskData.delai_apres ?? 0) > 0 ? (taskData.label_apres ?? null) : null,
+      // Envoyée seulement pour une sous-tâche : une base sans la 093 refuserait la colonne
+      ...(taskData.parent_id != null ? { parent_id: taskData.parent_id } : {}),
     }
     const ancienneTache = taskModalMode === 'create' ? null : tasks.find((t) => t.id === taskData.id)
+    // Une mère : durée et avancement viennent de ses sous-tâches
+    const estMere = ancienneTache != null && meres.has(ancienneTache.id)
+    if (estMere) {
+      payload.duree = ancienneTache.duree
+      delete payload.avancement
+    }
     // Une tâche ne démarre ni un week-end ni pendant une fermeture
     payload.debut = formatDateISO(skipBlockedPeriods(parseDate(payload.debut), periodes))
     // Un écart saisi replace la tâche ; un début modifié ou un nouveau parent
@@ -532,7 +620,7 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
     // Tâche changée de lot : elle passe en fin du nouveau lot
     const finDeLot = (lotId) => Math.max(-1, ...tasks.filter((t) => t.lot_id === lotId && t.id !== taskData.id)
       .map((t) => t.ordre ?? 0)) + 1
-    if (ancienneTache && ancienneTache.lot_id !== payload.lot_id) payload.ordre = finDeLot(payload.lot_id)
+    if (ancienneTache && ancienneTache.lot_id !== payload.lot_id && payload.parent_id == null) payload.ordre = finDeLot(payload.lot_id)
     // Instantané pris seulement si l'enregistrement modifie réellement la tâche :
     // valider la modale sans rien changer ne doit pas consommer une étape
     // d'historique, sinon le Ctrl+Z suivant paraîtrait sans effet.
@@ -544,7 +632,30 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
       ))
     }
 
-    if (taskModalMode === 'create') {
+    if (taskModalMode === 'create' && payload.parent_id != null) {
+      // Sous-tâche : à la suite de ses sœurs, puis la mère reprend l'enveloppe
+      // de ses sous-tâches et décale ce qui la suit
+      const soeurs = tasks.filter((t) => t.parent_id === payload.parent_id)
+      const ordre = Math.max(-1, ...soeurs.map((t) => t.ordre ?? 0)) + 1
+      const { data: creee, error } = await supabase.from('planning')
+        .insert([{ ...payload, ordre }]).select().single()
+      if (error) {
+        retirerDernier()
+        throw new Error(error.message)
+      }
+      const nouvelle = { ...creee, debut: payload.debut, duree: Number(payload.duree), avancement: Number(creee.avancement ?? 0) }
+      const avec = [...tasks, nouvelle]
+      const cascades = propagateAllDependencies({
+        tasks: avec, segments, dependances, periodes,
+        changedType: 'task', changedId: nouvelle.id, newDebut: nouvelle.debut, newDuree: nouvelle.duree,
+        deplacerSousTaches: false,
+      })
+      retirerPropre(cascades, nouvelle.id)
+      if (cascades.size > 0) {
+        applyCascadeLocally(cascades)
+        if (!await persistCascade(cascades)) throw new Error('Sous-tâche créée, mais la tâche mère n’a pas pu suivre')
+      }
+    } else if (taskModalMode === 'create') {
       // Ajoute la tâche à la fin de son lot (après la plus grande valeur
       // d'`ordre`, un simple comptage pouvant reprendre une valeur existante)
       const { error } = await supabase.from('planning').insert([{ ...payload, ordre: finDeLot(payload.lot_id) }])
@@ -558,20 +669,33 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
       // d'appels parallèles. Une modification qui ne déplace pas la fin de la
       // tâche (renommage, avancement…) ne déclenche aucune cascade.
       const ancienne = tasks.find((t) => t.id === taskData.id)
-      const cascades = (ancienne && endDateChanged(ancienne, payload))
+      // Une sous-tâche ou une mère passe toujours par la propagation : même un
+      // début seul déplacé change l'enveloppe, ou les sous-tâches
+      const hierarchie = ancienne != null && (ancienne.parent_id != null || meres.has(ancienne.id))
+      const cascades = (ancienne && (hierarchie || endDateChanged(ancienne, payload)))
         ? propagateAllDependencies({
             tasks, segments, dependances, periodes,
             changedType: 'task', changedId: taskData.id,
             newDebut: payload.debut, newDuree: payload.duree,
           })
         : new Map()
+      const propre = retirerPropre(cascades, taskData.id)
+      if (propre) Object.assign(payload, propre)
+      // Une mère changée de lot ou de zone emmène ses sous-tâches
+      const suiveuses = estMere && (ancienne.lot_id !== payload.lot_id || ancienne.zone_id !== payload.zone_id)
+        ? tasks.filter((t) => t.parent_id === ancienne.id).map((t) => t.id)
+        : []
 
       applyCascadeLocally(cascades, {
         [taskData.id]: { debut: payload.debut, duree: payload.duree, delai_apres: payload.delai_apres },
+        ...Object.fromEntries(suiveuses.map((id) => [id, { lot_id: payload.lot_id, zone_id: payload.zone_id }])),
       })
 
       const ok = await persistCascade(cascades, [
         supabase.from('planning').update(payload).eq('id', taskData.id),
+        ...(suiveuses.length
+          ? [supabase.from('planning').update({ lot_id: payload.lot_id, zone_id: payload.zone_id }).in('id', suiveuses)]
+          : []),
         ...(payload.debut !== ancienne?.debut
           ? updateLags(lagsDependancesCible({
               type: 'task', id: taskData.id, debut: payload.debut, tasks, segments, dependances, periodes,
@@ -622,19 +746,32 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
 
   // ── Task delete ────────────────────────────────────────────────────────────────
   const handleDeleteTask = async (taskId) => {
-    saveSnapshot(takeSnapshot(`Suppression « ${tasks.find((t) => t.id === taskId)?.nom ?? ''} »`))
+    const tache = tasks.find((t) => t.id === taskId)
+    saveSnapshot(takeSnapshot(`Suppression « ${tache?.nom ?? ''} »`))
     const { error } = await supabase.from('planning').delete().eq('id', taskId)
     if (error) {
       retirerDernier()
       await signalerEchec('Suppression impossible', error.message)
       return false
     }
-    // La base supprime en cascade les segments et les liens de la tâche, mais
-    // ni le state local ni `fetchAllData` ne le voient : on les recharge.
-    const segmentsSupprimes = segments.filter((sg) => sg.tache_id === taskId).map((sg) => sg.id)
-    replaceSegments(segments.filter((sg) => sg.tache_id !== taskId))
-    replaceDependances(dependances.filter((d) => d.source_tache_id !== taskId && d.cible_tache_id !== taskId
+    // La base supprime en cascade les segments, les liens et les sous-tâches
+    // de la tâche, mais ni le state local ni `fetchAllData` ne le voient : on
+    // les recharge.
+    const supprimees = [taskId, ...tasks.filter((t) => t.parent_id === taskId).map((t) => t.id)]
+    const segmentsSupprimes = segments.filter((sg) => supprimees.includes(sg.tache_id)).map((sg) => sg.id)
+    replaceSegments(segments.filter((sg) => !supprimees.includes(sg.tache_id)))
+    replaceDependances(dependances.filter((d) => !supprimees.includes(d.source_tache_id) && !supprimees.includes(d.cible_tache_id)
       && !segmentsSupprimes.includes(d.source_segment_id) && !segmentsSupprimes.includes(d.cible_segment_id)))
+    // Sous-tâche supprimée : sa mère reprend l'enveloppe des autres (la
+    // dernière supprimée, elle redevient une tâche ordinaire, à ses dates)
+    if (tache?.parent_id != null) {
+      const restantes = tasks.filter((t) => t.id !== taskId)
+      const cascades = avecEnveloppes(new Map(), restantes)
+      if (cascades.size > 0) {
+        applyCascadeLocally(cascades)
+        await persistCascade(cascades)
+      }
+    }
     await fetchAllData()
     return true
   }
@@ -650,6 +787,7 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
   // Chaque action sur un lien a sa propre étape d'historique : sans elle, le
   // Ctrl+Z suivant la défaisait en même temps que l'action précédente.
   const handleDependencyCreate = useCallback(async (fromTaskId, toTaskId, lagDays) => {
+    if (lienInterdit(tasks, fromTaskId, toTaskId)) { setErreurEcriture(LIEN_INTERDIT); return }
     saveSnapshot(takeSnapshot('Nouveau lien'))
     setTasks((prev) => prev.map((t) =>
       t.id === toTaskId ? { ...t, depends_on: fromTaskId, lag_days: lagDays } : t
@@ -659,7 +797,7 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
       .update({ depends_on: fromTaskId, lag_days: lagDays })
       .eq('id', toTaskId)
     if (error) { retirerDernier(); await signalerEchec('Création du lien impossible', error.message) }
-  }, [saveSnapshot, takeSnapshot, retirerDernier, signalerEchec])
+  }, [tasks, saveSnapshot, takeSnapshot, retirerDernier, signalerEchec])
 
   const handleDependencyDelete = useCallback(async (fromTaskId, toTaskId) => {
     saveSnapshot(takeSnapshot('Suppression d’un lien'))
@@ -676,10 +814,11 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
   }, [saveSnapshot, takeSnapshot, retirerDernier, signalerEchec])
 
   const handleLienEtenduCreate = useCallback(async (lien) => {
+    if (lienInterdit(tasks, lien.source_tache_id, lien.cible_tache_id)) { setErreurEcriture(LIEN_INTERDIT); return }
     saveSnapshot(takeSnapshot('Nouveau lien'))
     const { error } = await addDependance(lien)
     if (error) { retirerDernier(); await signalerEchec('Création du lien impossible', error.message) }
-  }, [addDependance, saveSnapshot, takeSnapshot, retirerDernier, signalerEchec])
+  }, [tasks, addDependance, saveSnapshot, takeSnapshot, retirerDernier, signalerEchec])
 
   const handleLienEtenduDelete = useCallback(async (id) => {
     saveSnapshot(takeSnapshot('Suppression d’un lien'))
@@ -721,22 +860,30 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
 
     // Scénario resize gauche : le début recule et la durée augmente d'autant, donc
     // la date de fin ne bouge pas — aucune dépendance n'est affectée.
-    const cascades = endDateChanged(movedTask, { ...movedTask, debut: newDebut, duree: newDuree })
+    // Une sous-tâche ou une mère passe toujours par la propagation : un début
+    // seul déplacé change l'enveloppe de la mère, ou emmène les sous-tâches
+    const hierarchie = movedTask.parent_id != null || meres.has(taskId)
+    const cascades = (hierarchie || endDateChanged(movedTask, { ...movedTask, debut: newDebut, duree: newDuree }))
       ? propagateAllDependencies({
           tasks, segments, dependances, periodes,
           changedType: 'task', changedId: taskId, newDebut, newDuree,
         })
       : new Map()
+    const propre = retirerPropre(cascades, taskId)
+    if (propre) finalChanges = { ...finalChanges, ...propre }
 
     applyCascadeLocally(cascades, {
-      [taskId]: { debut: newDebut, duree: newDuree, ...(finalChanges.lag_days != null ? { lag_days: finalChanges.lag_days } : {}) },
+      [taskId]: {
+        debut: propre?.debut ?? newDebut, duree: propre?.duree ?? newDuree,
+        ...(finalChanges.lag_days != null ? { lag_days: finalChanges.lag_days } : {}),
+      },
     })
 
     await persistCascade(cascades, [
       supabase.from('planning').update(finalChanges).eq('id', taskId),
       ...updateLags(lagsEntrants),
     ])
-  }, [tasks, segments, dependances, periodes, applyCascadeLocally, persistCascade, updateLags, saveSnapshot, takeSnapshot])
+  }, [tasks, meres, segments, dependances, periodes, applyCascadeLocally, persistCascade, updateLags, saveSnapshot, takeSnapshot])
 
   // ── Déplacement / redimensionnement d'un segment, avec propagation ─────────────
   // `changes` : { date_debut?, duree_jours? } — un déplacement ne change que la
@@ -841,11 +988,14 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
   // barres qu'elle traverse : les tâches liées sont recalées dans la foulée.
   const recalerApresPeriodes = useCallback(async (nouvellesPeriodes, label) => {
     const cascades = propagerDepuisRacines({ tasks, segments, dependances, periodes: nouvellesPeriodes })
+    // Une fermeture change la durée ouvrée des sous-tâches qu'elle traverse :
+    // les mères reprennent leur enveloppe
+    avecEnveloppes(cascades, appliquerCascade(tasks, cascades), nouvellesPeriodes)
     if (cascades.size === 0) return
     saveSnapshot(takeSnapshot(label))
     applyCascadeLocally(cascades)
     if (!await persistCascade(cascades)) retirerDernier()
-  }, [tasks, segments, dependances, applyCascadeLocally, persistCascade, saveSnapshot, takeSnapshot, retirerDernier])
+  }, [tasks, segments, dependances, avecEnveloppes, applyCascadeLocally, persistCascade, saveSnapshot, takeSnapshot, retirerDernier])
 
   // ── Décalage de tout le planning (report du démarrage) ──────────────────────
   // Une seule étape d'historique : tâches, segments, liens et jalons ensemble.
@@ -854,10 +1004,11 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
   const handleDecalage = async (plan, datesAffaire) => {
     saveSnapshot(takeSnapshot('Décalage du planning'))
     const lagsTaches = Object.fromEntries(plan.lagsTaches.map((l) => [l.id, { lag_days: l.lag_days }]))
-    applyCascadeLocally(plan.changements, lagsTaches)
+    const changements = avecEnveloppes(new Map(plan.changements), appliquerCascade(tasks, plan.changements))
+    applyCascadeLocally(changements, lagsTaches)
     const dates = new Map(plan.jalons.map((j) => [j.id, j.date]))
     setJalons((prev) => prev.map((j) => (dates.has(j.id) ? { ...j, date: dates.get(j.id) } : j)))
-    const ok = await persistCascade(plan.changements, [
+    const ok = await persistCascade(changements, [
       ...plan.lagsTaches.map((l) => supabase.from('planning').update({ lag_days: l.lag_days }).eq('id', l.id)),
       ...updateLags(plan.lagsDependances),
       ...plan.jalons.map((j) => supabase.from('planning_jalons').update({ date: j.date }).eq('id', j.id)),
@@ -973,7 +1124,7 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
     if (!dragged || !target || dragged.lot_id !== target.lot_id) return
 
     const lotTasks = tasks
-      .filter((t) => t.lot_id === dragged.lot_id)
+      .filter((t) => t.lot_id === dragged.lot_id && !estSousTache(t))
       .sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0))
 
     const dragIdx = lotTasks.findIndex((t) => t.id === draggedTaskId)
@@ -1183,8 +1334,9 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
   // d'export : période, vue, couleurs et groupement choisis dans la modale.
   const handleExportExcel = (options = {}) => {
     exporterPlanningChantierExcel({
-      tasks: sortedTasks, lots, zones, segments, jalons, periodes, affaire,
-      viewMode, colorMode, groupMode, resume: vueResume,
+      tasks: exportDetail?.taches ?? tachesGeneral, lots, zones, segments, jalons, periodes, affaire,
+      viewMode, colorMode, groupMode, resume: vueResume && !exportDetail,
+      lignes: exportDetail?.lignes ?? null,
       density: densityFromRowHeight(rowHeight),
       ...(options?.nativeEvent ? {} : options),
     })
@@ -1230,6 +1382,26 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
       if (timelineRef.current) timelineRef.current.scrollLeft = savedScrollRef.current
     })
   }, [])
+
+  // « Sous-tâche » de la roue : la fiche s'ouvre préremplie (la première
+  // reprend toute la tâche, avec son avancement ; les suivantes viennent après
+  // la dernière). La vue Détail s'ouvre pour qu'on la voie arriver.
+  const handleAjoutSousTache = useCallback((mere) => {
+    const enfants = enfantsParMere(tasks).get(mere.id) ?? []
+    const place = sousTacheParDefaut(mere, enfants, periodes)
+    setCreateDefaults({
+      ...place,
+      parent_id: mere.id, lot_id: mere.lot_id ?? null, zone_id: mere.zone_id ?? null,
+      num_tache: `${mere.num_tache ?? ''}.${enfants.length + 1}`,
+      avancement: enfants.length === 0 ? (mere.avancement ?? 0) : 0,
+    })
+    handleOpenTaskModal(null, 'create', place.debut)
+    if (!detail) {
+      ouvrirDetail(groupMode === 'zone' && mere.zone_id
+        ? { type: 'zone', id: mere.zone_id }
+        : { type: 'lot', id: mere.lot_id ?? null })
+    }
+  }, [tasks, periodes, detail, groupMode, ouvrirDetail, handleOpenTaskModal])
 
   // Appelé par GanttTimeline une fois le geste de dessin terminé (mouseup) —
   // ouvre la modale de création pré-remplie ; drawMode reste actif pour
@@ -1340,6 +1512,34 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
           onToggleOptionsPanel={() => setShowOptionsPanel((v) => !v)}
           lectureSeule={lectureSeule}
         />
+        {detail && (
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 10, padding: '6px 12px',
+            background: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.08)', fontSize: 12,
+          }}>
+            <button
+              type="button"
+              onClick={() => ouvrirDetail(null)}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', minHeight: 0,
+                fontSize: 12, cursor: 'pointer', background: 'transparent', color: '#1F1B17',
+                border: '0.5px solid rgba(0,0,0,0.15)', borderRadius: 2,
+              }}
+            >
+              <ArrowLeft size={14} />
+              Planning général
+            </button>
+            <ListTree size={15} style={{ color: 'var(--affaire-accent, #E8602C)', flexShrink: 0 }} />
+            <span style={{ fontWeight: 600, color: '#1F1B17', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Détail · {rows?.[0]?.displayName ?? ''}
+            </span>
+            {!lectureSeule && (
+              <span style={{ color: '#9C9591', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                Touchez une barre puis « Sous-tâche » pour la découper. Les tâches détaillées suivent leurs sous-tâches.
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Lecture seule : ni geste sur les barres, ni saisie dans la liste */}
@@ -1355,7 +1555,10 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
           }}
         >
           <GanttSidebar
-            tasks={sortedTasks}
+            tasks={tachesVue}
+            meres={meres}
+            enDetail={detail != null}
+            onDetailler={sousTachesDisponibles ? ouvrirDetail : null}
             lots={lots}
             rows={rows}
             rowHeight={rowHeight}
@@ -1386,7 +1589,10 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
           }}
         >
           <GanttTimeline
-            tasks={sortedTasks}
+            tasks={tachesVue}
+            meres={meres}
+            sousTachesDisponibles={sousTachesDisponibles}
+            onTaskAddSousTache={handleAjoutSousTache}
             lots={lots}
             rows={rows}
             scrollRef={timelineRef}
@@ -1874,7 +2080,8 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
         resume={vueResume}
         ligneAvancement={ligneAvancement}
         lots={lots}
-        tasks={sortedTasks}
+        tasks={exportDetail?.taches ?? tachesGeneral}
+        detail={exportDetail}
         jalons={jalons}
         affaire={affaire}
         zones={zones}
@@ -1954,6 +2161,10 @@ export function GanttChart({ affaireId, affaireNumero = '', affaireTitre = '', a
               </strong>
               {' '}va être supprimée. Cette action est irréversible. Les segments et dépendances
               associés seront aussi supprimés.
+              {meres.has(deletingTask.id) && (() => {
+                const n = tasks.filter((t) => t.parent_id === deletingTask.id).length
+                return <> <strong style={{ color: '#B8412C' }}>Ses {n} sous-tâche{n > 1 ? 's' : ''} aussi.</strong></>
+              })()}
             </p>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button

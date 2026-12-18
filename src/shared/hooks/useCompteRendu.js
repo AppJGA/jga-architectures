@@ -135,7 +135,7 @@ export function useCompteRendu(crId, affaireId) {
       surAffaire(() => supabase.from('planning_zones').select('id, nom, couleur, ordre').eq('affaire_id', affaireId).order('ordre').then(vide)),
       // Fiches de travaux nées d'une remarque (migration 048)
       surAffaire(() => supabase.from('ftm').select('id, numero, decision, source_type, source_suivi_id').eq('affaire_id', affaireId).then(vide)),
-      surAffaire(() => supabase.from('planning').select('id, lot_id, num_tache, nom, debut, duree, avancement, ordre').eq('affaire_id', affaireId).order('ordre').then(vide)),
+      surAffaire(() => supabase.from('planning').select('*').eq('affaire_id', affaireId).order('ordre').then(vide)),
       surAffaire(() => supabase.from('lots').select('*').eq('affaire_id', affaireId).order('numero').then(vide)),
       surAffaire(() => supabase.from('periodes_bloquees').select('date_debut, date_fin, est_bloquante').eq('affaire_id', affaireId).then(vide)),
       supabase.from('cr_remarques').select('gras').limit(1),

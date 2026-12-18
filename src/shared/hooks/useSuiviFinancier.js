@@ -71,7 +71,7 @@ export function useSuiviFinancier(affaireId, affaire) {
       lireOptionnelle(supabase.from('sous_traitants').select('*').eq('affaire_id', affaireId).order('ordre')),
       lireOptionnelle(supabase.from('situations').select('*').eq('affaire_id', affaireId).order('numero')),
       lireOptionnelle(supabase.from('situations_lots').select('*').eq('affaire_id', affaireId)),
-      lireOptionnelle(supabase.from('planning').select('id, lot_id, debut, duree, avancement').eq('affaire_id', affaireId)),
+      lireOptionnelle(supabase.from('planning').select('*').eq('affaire_id', affaireId)),
     ])
 
     const echec = e1 ?? e2 ?? sousTraitants.error ?? situations.error ?? cases.error

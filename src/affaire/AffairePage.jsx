@@ -90,7 +90,7 @@ function useAffaireStats(affaireId) {
       supabase.from('lot_entreprises').select('montant_marche_ht').eq('affaire_id', affaireId),
       // `*` : la case « comptée » (migration 089) quand la base l'a
       supabase.from('lignes_financieres').select('*').eq('affaire_id', affaireId),
-      supabase.from('planning').select('id, avancement, debut, duree').eq('affaire_id', affaireId),
+      supabase.from('planning').select('*').eq('affaire_id', affaireId),
       supabase.from('planning_jalons').select('id, label, date, couleur').eq('affaire_id', affaireId).order('date'),
       supabase.from('ftm').select('id, decision, montant_travaux_ht').eq('affaire_id', affaireId),
       supabase.from('planning_etude_phases').select('id').eq('affaire_id', affaireId),
@@ -103,7 +103,8 @@ function useAffaireStats(affaireId) {
       const financierSupplementsHt = activeLignes.reduce((s, l) => s + (l.montant_ht ?? 0), 0)
       const financierAleasHt = activeLignes.filter(l => l.categorie === 'aleas').reduce((s, l) => s + (l.montant_ht ?? 0), 0)
 
-      const planningRows = pl.data ?? []
+      // Les sous-tâches (migration 093) sont déjà comptées par leur tâche
+      const planningRows = (pl.data ?? []).filter((t) => t.parent_id == null)
       const planningTaches = planningRows.length
       const planningAvancement = planningTaches > 0
         ? Math.round(planningRows.reduce((s, t) => s + (t.avancement ?? 0), 0) / planningTaches)

@@ -441,6 +441,8 @@ function buildTaskRow(task, color, days, dayWidths, jalons, todayStr, ctx, rowIn
   const showMainBar = rowInfo?.showMainBar !== false
   const visibleSegmentIds = rowInfo?.visibleSegmentIds ?? null
   const labelLigne = echapperHtml(rowInfo?.displayName ?? task.nom)
+  // Vue Détail : une tâche découpée s'efface derrière ses sous-tâches
+  const estompee = rowInfo?.estompee === true
 
   const bornes = task.debut ? bornesTache(task, periodes) : null
 
@@ -503,8 +505,8 @@ function buildTaskRow(task, color, days, dayWidths, jalons, todayStr, ctx, rowIn
       ? `<span style="margin-left:1.5mm;font-size:5.5pt;color:#9C9591">${avancement}%</span>`
       : ''
     ajouter(mainGeo.startIdx, `
-        <div data-task-id="${echapperHtml(task.id)}" data-type="task" style="position:absolute;left:0;width:${mmK(mainGeo.widthMm)};top:${dens.barPadMm}mm;bottom:${dens.barPadMm}mm;background:${color};z-index:4;overflow:hidden">${progressBar}</div>${pauses(mainGeo, color)}
-        <div style="position:absolute;left:${mmK(mainGeo.widthMm)};padding-left:3px;top:0;bottom:0;display:flex;align-items:center;white-space:nowrap;font-size:${dens.barLabelPt}pt;color:#1F1B17;z-index:10">${labelLigne}${labelAvancement}</div>`)
+        <div data-task-id="${echapperHtml(task.id)}" data-type="task" style="position:absolute;left:0;width:${mmK(mainGeo.widthMm)};top:${dens.barPadMm}mm;bottom:${dens.barPadMm}mm;background:${color};z-index:4;overflow:hidden${estompee ? ';opacity:0.3' : ''}">${progressBar}</div>${pauses(mainGeo, color)}
+        <div style="position:absolute;left:${mmK(mainGeo.widthMm)};padding-left:3px;top:0;bottom:0;display:flex;align-items:center;white-space:nowrap;font-size:${dens.barLabelPt}pt;color:${estompee ? '#9C9591' : '#1F1B17'};z-index:10">${labelLigne}${labelAvancement}</div>`)
   }
 
   // Segments supplémentaires : le nom n'est écrit que si « afficher le nom » est
@@ -655,6 +657,7 @@ function buildHtml({
           showMainBar: row.showMainBar,
           visibleSegmentIds: row.visibleSegmentIds,
           displayName: row.displayName,
+          estompee: row.detaillee === true,
           // Le lot n'est plus le regroupement : on le rappelle en petit
           suffixe: lot ? `${lot.num_lot ?? ''} ${lot.nom}`.trim() : null,
         }

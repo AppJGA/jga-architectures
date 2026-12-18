@@ -201,6 +201,19 @@ describe('pages produites', () => {
     assert.ok(!htmlApercuChantier({ ...params, ligneAvancement: true, resume: true }).includes('data-jour-avancement='))
   })
 
+  test('vue Détail : la tâche découpée s’estompe derrière ses sous-tâches', () => {
+    const mere = { id: 1, nom: 'Gros œuvre', debut: '2026-03-02', duree: 10, avancement: 0, lot_id: null }
+    const sous = { id: 2, nom: 'Coffrage', debut: '2026-03-02', duree: 3, avancement: 0, lot_id: null, parent_id: 1 }
+    const lignes = [
+      { type: 'header-zone', id: 'h', displayName: 'Zone A', couleur: '#336699' },
+      { type: 'task-row', id: 'a', task: mere, showMainBar: true, visibleSegmentIds: [], displayName: 'Gros œuvre', detaillee: true },
+      { type: 'task-row', id: 'b', task: sous, showMainBar: true, visibleSegmentIds: [], displayName: 'Coffrage', niveau: 1 },
+    ]
+    const html = htmlApercuChantier(paramsChantier({ tasks: [mere, sous], lignes, titreDetail: 'Zone A' }))
+    assert.equal((html.match(/data-type="task"[^>]*opacity:0\.3/g) ?? []).length, 1)
+    assert.match(html, /Détail · Zone A/)
+  })
+
   test('le PDF imprimé, lui, ouvre l’impression', () => {
     let html = ''
     globalThis.window.open = () => ({ document: { write: (h) => { html = h }, close: () => {} } })

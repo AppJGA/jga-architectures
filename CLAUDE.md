@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2089 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2090 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -2419,7 +2419,9 @@ ligne », plus haut).
   « Détailler » sur l'en-tête d'une zone (groupement par zone) ou d'un lot
   ouvre la **vue Détail** (`?detail=zone:<id>` / `lot:<id>` / `lot:sans`,
   `lignesDetail`, bandeau avec « Planning général »), sous-tâches en retrait
-  sous leur mère ; pétale « Sous-tâche » de la roue (`actionsTacheChantier`,
+  sous leur mère, dont la barre s'estompe (opacité 0,3, `estompee` /
+  `detaillee`, écran et PDF) pour mettre les sous-tâches en valeur ; pétale
+  « Sous-tâche » de la roue (`actionsTacheChantier`,
   la première reprend toute la tâche et son avancement). Une tâche ne se
   lie pas à ses sous-tâches (`lienInterdit`). Exports PDF / Excel de la vue
   Détail : ses lignes (`lignes`, `titreDetail` des générateurs). Visites :

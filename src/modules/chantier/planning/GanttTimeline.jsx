@@ -1786,6 +1786,7 @@ export function GanttTimeline({
                 visibleSegmentIds={row.visibleSegmentIds}
                 showMainBar={row.showMainBar !== false}
                 mere={meres?.has(row.task.id) ?? false} niveau={row.niveau ?? 0}
+                estompee={row.detaillee === true}
                 zones={zones}
                 isDragging={draggingBar === row.task.id}
                 draggingSegmentId={draggingSegment?.segmentId ?? null}
@@ -2310,7 +2311,7 @@ function TaskBarRow({
   onSegmentResizeStart, resizingSegmentId,
   onBarDragStart, onBarClick, onConnectionPointClick, onConnectionPointHover,
   enEdition = false, onSegmentTap, segmentEnEditionId = null,
-  enAccroche = false, onAccrocherBord, mere = false, niveau = 0,
+  enAccroche = false, onAccrocherBord, mere = false, niveau = 0, estompee = false,
 }) {
   const [isHovered, setIsHovered] = useState(false)
   const color = barColor ?? lot?.couleur ?? '#94a3b8'
@@ -2379,7 +2380,10 @@ function TaskBarRow({
           top: barTop, bottom: barTop,
           backgroundColor: pauses.length ? 'transparent' : color, borderRadius: 0,
           display: 'flex', alignItems: 'center', overflow: 'hidden',
-          boxShadow: enEdition || isDragging ? '0 4px 14px rgba(0,0,0,0.25)' : '0 1px 3px rgba(0,0,0,0.15)',
+          boxShadow: enEdition || isDragging ? '0 4px 14px rgba(0,0,0,0.25)' : estompee ? 'none' : '0 1px 3px rgba(0,0,0,0.15)',
+          // Vue Détail : une tâche découpée s'efface derrière ses sous-tâches,
+          // sauf pendant qu'on la déplace
+          opacity: estompee && !enEdition && !isDragging ? 0.3 : 1,
           zIndex: enEdition ? 36 : isDragging ? 30 : 10,
           cursor: drawMode || isConnecting ? 'crosshair' : 'pointer',
           // Le doigt glisse la barre (en édition) au lieu de faire défiler
@@ -2449,7 +2453,7 @@ function TaskBarRow({
         whiteSpace: 'nowrap',
         fontSize: labelFontSize,
         fontWeight: 500,
-        color: '#1F1B17',
+        color: estompee ? '#9C9591' : '#1F1B17',
         pointerEvents: 'none',
         userSelect: 'none',
         zIndex: 10,

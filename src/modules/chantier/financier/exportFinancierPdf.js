@@ -18,7 +18,7 @@ import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { nettoyerHtml, estVide } from '../../../shared/planning/export/texteRiche'
 import { MARGE_PAGE_MM, STYLE_APERCU } from '../../../shared/planning/export/miseEnPageExport'
 import { libelleGarantie, libelleTva, libelleSituation, formatPourcent } from './situationsLogique'
-import { ligneComptee, partsLigne, CATEGORIES_FINANCIER } from './tableauLogique'
+import { ligneComptee, partsLigne, CATEGORIES_FINANCIER, colonnesTravaux, valeurCase, lireRegroupement } from './tableauLogique'
 
 export const ONGLETS_PDF = [
   { id: 'marches', libelle: 'Marchés et travaux supplémentaires' },
@@ -124,18 +124,20 @@ function sousTraitantsHtml(lot, nbCol) {
   }).join('')
 }
 
-// Les six cases des travaux supplémentaires, comme à l'écran : plus-values
-// puis moins-values de chaque catégorie. Sans `pm`, six tirets.
-function casesPlusMoins(pm, muet = false) {
-  return CATEGORIES_FINANCIER.flatMap(cat => ['plus', 'moins'].map(sens => {
-    const v = pm?.[cat]?.[sens] ?? 0
-    return `<td class="m${sens === 'plus' ? ' pm-debut' : ''}${muet || !v ? ' muet' : ''}">${v ? euroSigne(v) : (muet ? '—' : '')}</td>`
-  })).join('')
+// Les cases des travaux supplémentaires, comme à l'écran : plus-values puis
+// moins-values de chaque catégorie, ou le net d'une catégorie regroupée.
+// Sans `pm`, des tirets.
+function casesPlusMoins(colonnes, pm, muet = false) {
+  return colonnes.map(({ cat, sens }) => {
+    const v = valeurCase(pm, cat, sens)
+    return `<td class="m${sens !== 'moins' ? ' pm-debut' : ''}${muet || !v ? ' muet' : ''}">${v ? euroSigne(v) : (muet ? '—' : '')}</td>`
+  }).join('')
 }
 
-function blocMarches(tableau, affaire, options) {
+function blocMarches(tableau, affaire, options, regroupees) {
   const { lots, totaux } = tableau
-  const nbCol = options.ttc ? 11 : 10
+  const colonnes = colonnesTravaux(regroupees)
+  const nbCol = 4 + colonnes.length + (options.ttc ? 1 : 0)
   const marge = margeAdmissible(affaire)
   const lignesLot = (lot) => {
     const lignes = options.detailLignes
@@ -147,7 +149,7 @@ function blocMarches(tableau, affaire, options) {
     const detail = lignes.map(l => `<tr class="ligne${classeLigne(l)}">
       <td class="des">${e(l.intitule ?? '')} <span class="statut s-${e(l.statut)}">${e(STATUTS[l.statut] ?? '')}</span> <span class="cat">${e(CATEGORIES[l.categorie] ?? '')}</span>${l.statut !== 'refuse' && !ligneComptee(l) ? ' <span class="cat">non compté</span>' : ''}${referenceLigne(l, options)}</td>
       <td></td>
-      ${casesPlusMoins({ [l.categorie]: partsLigne(l) })}
+      ${casesPlusMoins(colonnes, { [l.categorie]: partsLigne(l) })}
       <td></td><td></td>${options.ttc ? '<td></td>' : ''}
     </tr>`).join('')
 
@@ -155,7 +157,7 @@ function blocMarches(tableau, affaire, options) {
       ? `<tr class="base">
         <td class="des"><b>${nom}</b></td>
         <td>${e(lot.entreprise?.raison_sociale ?? '—')}</td>
-        ${casesPlusMoins(null, true)}
+        ${casesPlusMoins(colonnes, null, true)}
         <td class="m"><b>${euro(lot.marche_base_ht)}</b></td>
         <td class="m muet">base</td>
         ${options.ttc ? `<td class="m muet">${euro(lot.marche_base_ttc)}${lot.taux_tva_propre != null ? `<span class="ttc">TVA ${e(libelleTva(lot.taux_tva))}</span>` : ''}</td>` : ''}
@@ -167,7 +169,7 @@ function blocMarches(tableau, affaire, options) {
       ? `<tr class="sous-total">
         <td class="des">${options.detailLignes ? `Sous-total ${lot.sansLot ? '' : `lot ${e(numeroLot(lot))}`}` : `Avec travaux supplémentaires`}</td>
         <td></td>
-        ${casesPlusMoins(lot.plus_moins)}
+        ${casesPlusMoins(colonnes, lot.plus_moins)}
         <td class="m"><b>${euro(lot.total_lot_ht)}</b></td>
         <td class="m">${pourcentMarge(lot.delta_pct, marge)}</td>
         ${options.ttc ? `<td class="m muet">${euro(lot.total_lot_ttc)}</td>` : ''}
@@ -188,15 +190,15 @@ function blocMarches(tableau, affaire, options) {
     <colgroup><col class="c-des"><col class="c-ent"><col span="${nbCol - 2}"></colgroup>
     <thead><tr>
       <th rowspan="2">Lot / Désignation</th><th rowspan="2">Entreprise</th>
-      ${CATEGORIES_FINANCIER.map(cat => `<th colspan="2" class="cat pm-debut">${e(ENTETES_CAT[cat])}</th>`).join('')}
+      ${CATEGORIES_FINANCIER.map(cat => `<th colspan="${regroupees?.[cat] ? 1 : 2}" class="cat pm-debut">${e(ENTETES_CAT[cat])}</th>`).join('')}
       <th rowspan="2" class="m">Total HT</th><th rowspan="2" class="m">%</th>${options.ttc ? '<th rowspan="2" class="m">Total TTC</th>' : ''}
     </tr><tr>
-      ${CATEGORIES_FINANCIER.map(() => '<th class="m pm-debut">+ Plus</th><th class="m">− Moins</th>').join('')}
+      ${colonnes.map(({ sens }) => (sens === 'plus' ? '<th class="m pm-debut">+ Plus</th>' : sens === 'moins' ? '<th class="m">− Moins</th>' : '<th class="m pm-debut">Net</th>')).join('')}
     </tr></thead>
     ${lots.length ? lots.map(lignesLot).join('') : `<tbody><tr><td colspan="${nbCol}" class="vide">Aucun lot</td></tr></tbody>`}
     <tfoot><tr>
       <td>TOTAL GÉNÉRAL</td><td></td>
-      ${casesPlusMoins(totaux.plus_moins)}
+      ${casesPlusMoins(colonnes, totaux.plus_moins)}
       <td class="m">${euro(totaux.total_general_ht)}</td>
       <td class="m">${totaux.marches_base_ht > 0 ? pourcentMarge(totaux.delta_pct, marge) : '—'}</td>
       ${options.ttc ? `<td class="m">${euro(totaux.total_general_ttc)}</td>` : ''}
@@ -409,6 +411,7 @@ const STYLE = `
   .c-des { width: 28%; }
   .c-ent { width: 12%; }
   th.cat { text-align: center; border-bottom: 0.5px solid #9C9591; padding-bottom: 0.8mm; }
+  thead tr + tr th { padding-top: 1.8mm; }
   .pm-debut { border-left: 0.5px solid #E5E1DC; }
   tbody.lot { break-inside: avoid; }
   tr.base td { background: #FAFDF7; border-top: 0.5px solid #CFCAC4; }
@@ -447,6 +450,7 @@ const STYLE = `
  * @param onglets    { marches, situations, fin } cochés
  * @param uneFeuille tout sur une feuille, sinon une feuille par onglet
  * @param options    informations affichées (OPTIONS_PDF)
+ * @param regroupees catégories regroupées en une colonne, comme à l'écran
  * @param situationsDisponibles faux sans la migration 086
  * @param texteEntete / textePied  HTML saisi (nettoyé ici)
  * @param dateEdition  'AAAA-MM-JJ' (aujourd'hui par défaut)
@@ -454,14 +458,14 @@ const STYLE = `
  */
 export function htmlSuiviFinancier({
   affaire = {}, tableau, suivi, onglets = {}, uneFeuille = false,
-  options: optionsSaisies = {}, situationsDisponibles = true,
+  options: optionsSaisies = {}, situationsDisponibles = true, regroupees = {},
   largeurMm, hauteurMm, texteEntete = '', textePied = '',
   dateEdition = null, apercu = false, origine = globalThis.location?.origin ?? '',
 }) {
   const options = { ...OPTIONS_DEFAUT, ...optionsSaisies }
   const retenus = ongletsRetenus(onglets, { situationsDisponibles })
   const blocs = retenus.map(id => {
-    if (id === 'marches') return blocMarches(tableau, affaire, options)
+    if (id === 'marches') return blocMarches(tableau, affaire, options, lireRegroupement(regroupees))
     if (id === 'situations') return blocSituations(suivi, options)
     return blocFin(suivi, options)
   })

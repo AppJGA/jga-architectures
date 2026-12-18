@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test, describe } from 'node:test'
 
-import { buildTableau, ligneComptee, plusMoinsValues, partsLigne, montantsDepuisParts } from '../src/modules/chantier/financier/tableauLogique.js'
+import { buildTableau, ligneComptee, plusMoinsValues, partsLigne, montantsDepuisParts, colonnesTravaux, valeurCase, lireRegroupement } from '../src/modules/chantier/financier/tableauLogique.js'
 
 const lots = [
   { id: 'L1', numero: 1, nom: 'Gros œuvre', ordre: 0, lot_entreprises: [{ montant_marche_ht: 100000, entreprises: { raison_sociale: 'Dupont' } }] },
@@ -174,5 +174,28 @@ describe('un même devis, plus-value et moins-value', () => {
     assert.deepEqual(t.lots[0].plus_moins.adaptation_moe, { plus: 2000, moins: -500 })
     assert.equal(t.lots[0].total_adaptation_ht, 1500)
     assert.equal(t.lots[0].total_lot_ht, 101500)
+  })
+})
+
+describe('catégorie regroupée en une colonne', () => {
+  test('séparée par défaut, une colonne nette quand on la regroupe', () => {
+    assert.deepEqual(colonnesTravaux({}).map(c => `${c.cat}:${c.sens}`), [
+      'aleas:plus', 'aleas:moins', 'adaptation_moe:plus', 'adaptation_moe:moins', 'demande_mo:plus', 'demande_mo:moins',
+    ])
+    assert.deepEqual(colonnesTravaux({ adaptation_moe: true }).map(c => `${c.cat}:${c.sens}`), [
+      'aleas:plus', 'aleas:moins', 'adaptation_moe:net', 'demande_mo:plus', 'demande_mo:moins',
+    ])
+  })
+
+  test('la case nette additionne plus-value et moins-value', () => {
+    const pm = { aleas: { plus: 2000, moins: -500 } }
+    assert.equal(valeurCase(pm, 'aleas', 'net'), 1500)
+    assert.equal(valeurCase(pm, 'aleas', 'moins'), -500)
+    assert.equal(valeurCase(pm, 'demande_mo', 'plus'), 0)
+  })
+
+  test('un réglage mal formé laisse tout séparé', () => {
+    assert.deepEqual(lireRegroupement({ aleas: true, demande_mo: 'oui', autre: true }), { aleas: true, adaptation_moe: false, demande_mo: false })
+    assert.deepEqual(lireRegroupement(null), { aleas: false, adaptation_moe: false, demande_mo: false })
   })
 })

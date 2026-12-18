@@ -53,6 +53,29 @@ export function plusMoinsValues(lignes) {
   return pm
 }
 
+// Une catégorie peut être regroupée en une seule colonne, le net (demande de
+// l'agence, 2026-12-18 : bouton à côté de son titre, repris dans le PDF).
+// `regroupees` : { aleas: true, … } ; une catégorie absente reste séparée.
+export function lireRegroupement(brut) {
+  const r = {}
+  for (const c of CATEGORIES_FINANCIER) r[c] = brut?.[c] === true
+  return r
+}
+
+/** Les colonnes des travaux supplémentaires, dans l'ordre : { cat, sens }, sens plus / moins / net. */
+export function colonnesTravaux(regroupees) {
+  return CATEGORIES_FINANCIER.flatMap(cat => (regroupees?.[cat]
+    ? [{ cat, sens: 'net' }]
+    : [{ cat, sens: 'plus' }, { cat, sens: 'moins' }]))
+}
+
+/** Le montant d'une case : la plus-value, la moins-value, ou leur somme. */
+export function valeurCase(pm, cat, sens) {
+  const p = pm?.[cat]
+  if (!p) return 0
+  return sens === 'net' ? p.plus + p.moins : p[sens] ?? 0
+}
+
 // Somme de plusieurs tableaux de `plusMoinsValues` (sous-totaux → total général)
 function additionnerPlusMoins(liste) {
   const pm = plusMoinsValues([])

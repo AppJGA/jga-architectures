@@ -9,6 +9,9 @@ import { lireTextesExport, ecrireTextesExport } from '../../../shared/planning/e
 import {
   ONGLETS_PDF, OPTIONS_PDF, OPTIONS_DEFAUT, ongletsRetenus, htmlApercuFinancier, imprimerSuiviFinancier,
 } from './exportFinancierPdf'
+import { CATEGORIES_FINANCIER } from './tableauLogique'
+
+const ENTETES_CATEGORIES = { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }
 
 // ─── Fenêtre d'export PDF du suivi financier du chantier ────────────────────
 //
@@ -114,7 +117,7 @@ function Bascule({ options, valeur, onChange }) {
 
 const TEXTES_VIDES = { entete: '', pied: '' }
 
-export function ExportFinancierModal({ open, onClose, affaire, tableau, suivi, situationsDisponibles, onExportExcel }) {
+export function ExportFinancierModal({ open, onClose, affaire, tableau, suivi, situationsDisponibles, regroupees = {}, onBasculerRegroupement, onExportExcel }) {
   const affaireId = affaire?.id
   const initiaux = useMemo(() => (open ? lireReglages(affaireId) : DEFAUTS), [open, affaireId])
   const [reglages, setReglages] = useState(initiaux)
@@ -145,10 +148,10 @@ export function ExportFinancierModal({ open, onClose, affaire, tableau, suivi, s
   // Mêmes paramètres pour l'aperçu et pour le PDF : ce qui se voit est ce
   // qui s'imprime
   const parametres = useMemo(() => ({
-    affaire, tableau, suivi, onglets, uneFeuille, options, situationsDisponibles,
+    affaire, tableau, suivi, onglets, uneFeuille, options, situationsDisponibles, regroupees,
     largeurMm: format.w, hauteurMm: format.h,
     texteEntete: textes.entete, textePied: textes.pied,
-  }), [affaire, tableau, suivi, onglets, uneFeuille, options, situationsDisponibles, format.w, format.h, textes])
+  }), [affaire, tableau, suivi, onglets, uneFeuille, options, situationsDisponibles, regroupees, format.w, format.h, textes])
 
   if (!open) return null
 
@@ -262,6 +265,26 @@ export function ExportFinancierModal({ open, onClose, affaire, tableau, suivi, s
                 ))}
               </div>
             </div>
+
+            {/* Même réglage que les boutons des titres du tableau : le changer
+                ici change aussi l'écran */}
+            {onglets.marches && onBasculerRegroupement && (
+              <div>
+                <label style={LABEL}>Plus-values et moins-values</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {CATEGORIES_FINANCIER.map(cat => (
+                    <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#374151' }}>
+                      <span style={{ flex: 1 }}>{ENTETES_CATEGORIES[cat]}</span>
+                      <div style={{ width: 210 }}>
+                        <Bascule valeur={!!regroupees[cat]} onChange={(v) => { if (v !== !!regroupees[cat]) onBasculerRegroupement(cat) }}
+                          options={[{ valeur: false, label: '+ et − séparés' }, { valeur: true, label: 'Une colonne' }]} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p style={AIDE}>Le même réglage que les boutons à côté des titres du tableau.</p>
+              </div>
+            )}
 
             <SectionTextesPdf initiaux={textesInitiaux} textes={textes} onChange={setTextes}
               libellePied="Sous les tableaux"

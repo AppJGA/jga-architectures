@@ -171,3 +171,25 @@ describe('marge admissible des plus-values (migration 090)', () => {
     assert.match(htmlSuiviFinancier({ ...BASE, onglets: { marches: true } }), /Marge admissible des plus-values : 15 %/)
   })
 })
+
+describe('plus-values et moins-values', () => {
+  const mixte = buildTableau(LOTS, [
+    { id: 'm', lot_id: 'L2', categorie: 'aleas', statut: 'devis_valide', montant_ht: 1500, moins_value_ht: 500, ordre: 0, intitule: 'Devis mixte' },
+  ], [], 1.2)
+  const html = (regroupees) => htmlSuiviFinancier({ ...BASE, tableau: mixte, onglets: { marches: true }, regroupees })
+  const entetesNet = (h) => (h.match(/<th class="m pm-debut">Net<\/th>/g) ?? []).length
+
+  test('séparées par défaut : la plus-value et la moins-value du même devis', () => {
+    const h = html()
+    assert.equal(entetesNet(h), 0)
+    assert.match(h, /\+2[\s  ]000,00/)
+    assert.match(h, /-500,00|−500,00/)
+  })
+
+  test('une catégorie regroupée : une colonne nette, comme à l’écran', () => {
+    const h = html({ aleas: true })
+    assert.equal(entetesNet(h), 1)
+    assert.match(h, /<th colspan="1" class="cat pm-debut">Aléas<\/th>/)
+    assert.match(h, /\+1[\s  ]500,00/)
+  })
+})

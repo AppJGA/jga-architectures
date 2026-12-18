@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2036 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2041 tests node --test (plannings, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -1685,7 +1685,13 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   Dem. MO) a deux colonnes, « + Plus » et « − Moins » (titre de la
   catégorie au-dessus, posé dans la première et débordant sur la seconde),
   à l'écran et dans le PDF ; les aléas aussi peuvent être des
-  moins-values. **Un même devis porte les deux** : la fenêtre d'une ligne
+  moins-values. Un bouton à côté du titre de chaque catégorie la
+  **regroupe en une colonne « Net »** (ou la sépare de nouveau) : réglage
+  de l'appareil par affaire (`jga.financier-colonnes.<affaire>`), lu par
+  toutes les rangées via le contexte `ColonnesTravaux`, et repris tel quel
+  par le PDF (`regroupees` de `htmlSuiviFinancier`) ; la fenêtre d'export
+  le règle aussi (même réglage, l'écran suit). Colonnes par
+  `colonnesTravaux`, cases par `valeurCase`. **Un même devis porte les deux** : la fenêtre d'une ligne
   a deux montants positifs. `montant_ht` reste le **net** (totaux, %,
   marge de préfecture, situations, FTM, Excel inchangés) et
   `lignes_financieres.moins_value_ht` (positif) la part retirée, écrite

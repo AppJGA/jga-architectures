@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2, Landmark } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2, Landmark, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -24,7 +24,7 @@ import { VisionneuseDevis } from './VisionneuseDevis'
 import { refusDevis } from './devisLogique'
 import { margeAdmissible, margeModifiable, depasseMarge, lotDepasseMarge, lotsAuDelaDeLaMarge, libelleMarge, MENTION_PREFECTURE } from './margeLogique'
 import { ModaleMarge } from './ModaleMarge'
-import { CATEGORIES_FINANCIER, partsLigne, montantsDepuisParts } from './tableauLogique'
+import { CATEGORIES_FINANCIER, partsLigne, montantsDepuisParts, colonnesTravaux, valeurCase, lireRegroupement } from './tableauLogique'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -55,9 +55,23 @@ const PLACEHOLDERS = {
   demande_mo:     "Ex : Ajout d'une cloison demandée par le MO…",
 }
 
-// Flex widths partagés. `pm` : chacune des six colonnes des travaux
-// supplémentaires (plus-values puis moins-values de chaque catégorie)
-const C = { des: 2.6, ent: 1.6, pm: 1.2, ht: 1.5, pct: 0.8, ttc: 1.5, act: 0.5 }
+// Flex widths partagés. `pm` : une colonne plus-value ou moins-value d'une
+// catégorie ; `net` : la colonne unique d'une catégorie regroupée
+const C = { des: 2.6, ent: 1.6, pm: 1.2, net: 1.5, ht: 1.5, pct: 0.8, ttc: 1.5, act: 0.5 }
+
+// Catégories regroupées en une colonne, réglées par le bouton de leur titre
+// et retenues par affaire sur l'appareil ; le PDF suit le même réglage
+const cleRegroupement = (affaireId) => `jga.financier-colonnes.${affaireId ?? 'sans-affaire'}`
+function lireRegroupementLocal(affaireId) {
+  try { return lireRegroupement(JSON.parse(localStorage.getItem(cleRegroupement(affaireId)) ?? '{}')) } catch { return lireRegroupement({}) }
+}
+function ecrireRegroupementLocal(affaireId, regroupees) {
+  try { localStorage.setItem(cleRegroupement(affaireId), JSON.stringify(regroupees)) } catch { /* navigation privée */ }
+}
+
+// Les colonnes des travaux supplémentaires, lues par toutes les rangées du
+// tableau sans passer de rangée en rangée
+const ColonnesTravaux = createContext(colonnesTravaux({}))
 
 const ENTETES_CAT = { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }
 
@@ -119,18 +133,19 @@ function montantColor(v, cat) {
   return '#B8412C'
 }
 
-// Les six cases des travaux supplémentaires : pour chaque catégorie, ses
+// Les cases des travaux supplémentaires : pour chaque catégorie, ses
 // plus-values puis ses moins-values (demande de l'agence, 2026-12-18 : dans
-// une seule colonne, une moins-value effaçait une plus-value). Sans `pm`,
-// six tirets (ligne du marché de base).
+// une seule colonne, une moins-value effaçait une plus-value), ou le net si
+// elle est regroupée. Sans `pm`, des tirets (ligne du marché de base).
 function CasesPlusMoins({ pm, taille = 12, gras = false, attenue = false, barre = false }) {
-  return CATEGORIES_FINANCIER.flatMap(cat => ['plus', 'moins'].map(sens => {
-    const v = pm?.[cat]?.[sens] ?? 0
+  const colonnes = useContext(ColonnesTravaux)
+  return colonnes.map(({ cat, sens }) => {
+    const v = valeurCase(pm, cat, sens)
     return (
       <div key={`${cat}-${sens}`} style={{
-        flex: C.pm, minWidth: 0, textAlign: 'right', fontSize: taille, fontWeight: gras ? 500 : 400, whiteSpace: 'nowrap',
+        flex: sens === 'net' ? C.net : C.pm, minWidth: 0, textAlign: 'right', fontSize: taille, fontWeight: gras ? 500 : 400, whiteSpace: 'nowrap',
         // Un filet sépare les catégories
-        borderLeft: sens === 'plus' ? '0.5px solid rgba(0,0,0,0.06)' : 'none',
+        borderLeft: sens !== 'moins' ? '0.5px solid rgba(0,0,0,0.06)' : 'none',
       }}>
         {v ? (
           <span style={{ color: attenue ? '#9C9591' : montantColor(v, cat), textDecoration: barre ? 'line-through' : 'none' }}>
@@ -139,7 +154,7 @@ function CasesPlusMoins({ pm, taille = 12, gras = false, attenue = false, barre 
         ) : <span style={{ color: 'rgba(0,0,0,0.15)' }}>—</span>}
       </div>
     )
-  }))
+  })
 }
 
 function formatTvaPct(tva) {
@@ -562,42 +577,64 @@ function Bandeau({ totaux, affaire, tva, onModifier, marge, nbAuDela = 0, onModi
 
 const TH = { fontSize: 10, fontWeight: 500, color: '#9C9591', letterSpacing: '0.06em', textTransform: 'uppercase' }
 
-function TableHeader({ tva }) {
+const BOUTON_REGROUPER = {
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+  width: 18, height: 18, minHeight: 0, padding: 0, borderRadius: 2,
+  border: '0.5px solid rgba(0,0,0,0.12)', background: 'white', cursor: 'pointer',
+}
+
+function TableHeader({ tva, regroupees, onBasculer }) {
+  const colonnes = useContext(ColonnesTravaux)
   return (
-    <div style={{ padding: '6px 20px', backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
-      {/* Chaque catégorie coiffe ses deux colonnes : le titre est posé dans la
-          première et déborde sur la seconde (même largeur, plus l'écart),
-          pour rester aligné sur les cases sans dépendre du nombre d'écarts */}
-      <div style={{ display: 'flex', gap: 4, height: 16 }}>
+    <div style={{ padding: '8px 20px 7px', backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
+      {/* Chaque catégorie coiffe ses colonnes : séparée, le titre est posé
+          dans la première et déborde sur la seconde (même largeur, plus
+          l'écart), pour rester aligné sur les cases. Le bouton à côté du
+          titre regroupe ou sépare ses colonnes + et −. */}
+      <div style={{ display: 'flex', gap: 4, height: 24 }}>
         <div style={{ flex: C.des }} />
         <div style={{ flex: C.ent }} />
-        {CATEGORIES_FINANCIER.map(cat => (
-          <Fragment key={cat}>
-            <div style={{ flex: C.pm, minWidth: 0, position: 'relative' }}>
-              <div style={{
-                position: 'absolute', left: 0, top: 0, width: 'calc(200% + 4px)', boxSizing: 'border-box',
-                ...TH, color: CAT[cat].color, textAlign: 'center', whiteSpace: 'nowrap',
-                paddingBottom: 2, borderBottom: `1px solid ${CAT[cat].color}`,
-              }}>
-                {ENTETES_CAT[cat]}
+        {CATEGORIES_FINANCIER.map(cat => {
+          const regroupee = !!regroupees?.[cat]
+          const Icone = regroupee ? ChevronsLeftRight : ChevronsRightLeft
+          return (
+            <Fragment key={cat}>
+              <div style={{ flex: regroupee ? C.net : C.pm, minWidth: 0, position: 'relative' }}>
+                <div style={{
+                  position: 'absolute', left: 0, top: 0, bottom: 0, width: regroupee ? '100%' : 'calc(200% + 4px)', boxSizing: 'border-box',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  ...TH, color: CAT[cat].color, whiteSpace: 'nowrap',
+                  paddingBottom: 4, borderBottom: `1px solid ${CAT[cat].color}`,
+                }}>
+                  <span>{ENTETES_CAT[cat]}</span>
+                  {onBasculer && (
+                    <button type="button" className="no-print" onClick={() => onBasculer(cat)} data-consultation="libre"
+                      title={regroupee ? 'Séparer les plus-values et les moins-values' : 'Regrouper plus-values et moins-values en une colonne'}
+                      aria-label={regroupee ? `${ENTETES_CAT[cat]} : séparer plus et moins` : `${ENTETES_CAT[cat]} : regrouper en une colonne`}
+                      style={{ ...BOUTON_REGROUPER, color: CAT[cat].color }}>
+                      <Icone size={12} strokeWidth={2} />
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-            <div style={{ flex: C.pm, minWidth: 0 }} />
-          </Fragment>
-        ))}
+              {!regroupee && <div style={{ flex: C.pm, minWidth: 0 }} />}
+            </Fragment>
+          )
+        })}
         <div style={{ flex: C.ht }} />
         <div style={{ flex: C.pct }} />
         <div style={{ flex: C.ttc }} />
         <div style={{ flex: C.act }} />
       </div>
-      <div style={{ display: 'flex', gap: 4, marginTop: 3 }}>
+      <div style={{ display: 'flex', gap: 4, marginTop: 7 }}>
         <div style={{ flex: C.des, ...TH }}>Lot / Désignation</div>
         <div style={{ flex: C.ent, ...TH }}>Entreprise</div>
-        {CATEGORIES_FINANCIER.map(cat => (
-          <Fragment key={cat}>
-            <div title={`${CAT[cat].label} : plus-values`} style={{ flex: C.pm, minWidth: 0, textAlign: 'right', ...TH }}>+ Plus</div>
-            <div title={`${CAT[cat].label} : moins-values`} style={{ flex: C.pm, minWidth: 0, textAlign: 'right', ...TH }}>− Moins</div>
-          </Fragment>
+        {colonnes.map(({ cat, sens }) => (
+          <div key={`${cat}-${sens}`}
+            title={`${CAT[cat].label} : ${sens === 'plus' ? 'plus-values' : sens === 'moins' ? 'moins-values' : 'plus-values et moins-values additionnées'}`}
+            style={{ flex: sens === 'net' ? C.net : C.pm, minWidth: 0, textAlign: 'right', ...TH }}>
+            {sens === 'plus' ? '+ Plus' : sens === 'moins' ? '− Moins' : 'Net'}
+          </div>
         ))}
         <div style={{ flex: C.ht,  textAlign: 'right', ...TH }}>Total HT</div>
         <div style={{ flex: C.pct, textAlign: 'right', ...TH }}>%</div>
@@ -1142,6 +1179,16 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
   const [defaultLotId, setDefaultLotId] = useState(null)
   const [editAffaireOpen, setEditAffaireOpen] = useState(false)
   const [exportPdfOuvert, setExportPdfOuvert] = useState(false)
+  // Catégories regroupées en une colonne (réglage de l'appareil, par affaire)
+  const [regroupement, setRegroupement] = useState(() => ({ affaireId, valeur: lireRegroupementLocal(affaireId) }))
+  if (regroupement.affaireId !== affaireId) setRegroupement({ affaireId, valeur: lireRegroupementLocal(affaireId) })
+  const regroupees = regroupement.valeur
+  const colonnesAffichees = colonnesTravaux(regroupees)
+  const basculerRegroupement = (cat) => {
+    const valeur = { ...regroupees, [cat]: !regroupees[cat] }
+    ecrireRegroupementLocal(affaireId, valeur)
+    setRegroupement({ affaireId, valeur })
+  }
   // Fiche ouverte : son id, 'nouvelle', ou celle demandée par l'adresse
   // (?ftm=… depuis une remarque de CR ou une réserve d'OPR). L'adresse est lue
   // à chaque rendu : la fiche n'est connue qu'une fois les FTM chargées.
@@ -1543,9 +1590,9 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
         )}
 
         {/* Table */}
-        {onglet === 'marches' && <>
+        {onglet === 'marches' && <ColonnesTravaux.Provider value={colonnesAffichees}>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', margin: '0 0 0 0' }}>
-          <TableHeader tva={tva} />
+          <TableHeader tva={tva} regroupees={regroupees} onBasculer={basculerRegroupement} />
           {erreurStatut && (
             <p role="alert" style={{ margin: 0, padding: '8px 20px', fontSize: 12, color: '#B8412C', backgroundColor: '#FDF2EF' }}>
               {erreurStatut}
@@ -1591,7 +1638,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
 
         {/* Totaux sticky */}
         {lots.length > 0 && <TotalsRow totaux={totaux} marge={marge} />}
-        </>}
+        </ColonnesTravaux.Provider>}
       </div>
 
       {modalOpen && (
@@ -1623,6 +1670,8 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
         tableau={tableau}
         suivi={suivi}
         situationsDisponibles={situationsDisponibles}
+        regroupees={regroupees}
+        onBasculerRegroupement={basculerRegroupement}
         onExportExcel={lotsReels.length > 0 ? () => { exporterExcel(); fermerExportPdf() } : undefined}
       />
 

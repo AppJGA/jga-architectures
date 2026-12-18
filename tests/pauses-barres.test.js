@@ -25,7 +25,7 @@ describe('plagesEnPause (chantier)', () => {
     assert.equal(plages[0].periode, NOEL)
   })
 
-  test('vue semaine : semaines entières sans jour travaillé', () => {
+  test('vue semaine : semaines entières de la fermeture', () => {
     assert.deepEqual(iso(plagesEnPause('2026-12-17', 4, [NOEL], 'week')), [['2026-12-21', '2027-01-03']])
   })
 
@@ -37,9 +37,9 @@ describe('plagesEnPause (chantier)', () => {
     assert.deepEqual(plagesEnPause('2026-11-02', 5, [NOEL], 'day'), [])
   })
 
-  test('vue semaine : une fermeture de deux jours ne coupe pas la semaine', () => {
+  test('vue semaine : une fermeture en milieu de semaine hachure toute la semaine, comme son fond', () => {
     const pont = { date_debut: '2026-11-10', date_fin: '2026-11-11', est_bloquante: true }
-    assert.deepEqual(plagesEnPause('2026-11-09', 3, [pont], 'week'), [])
+    assert.deepEqual(iso(plagesEnPause('2026-11-09', 3, [pont], 'week')), [['2026-11-09', '2026-11-15']])
     assert.deepEqual(iso(plagesEnPause('2026-11-09', 3, [pont], 'day')), [['2026-11-10', '2026-11-11']])
   })
 })
@@ -86,5 +86,18 @@ describe('masque des pauses', () => {
       'linear-gradient(to right, #000 0px, #000 20px, transparent 20px, transparent 60px, #000 60px, #000 100%)',
     )
     assert.ok(styleMasque([{ x: 0, largeur: 5 }]).WebkitMaskImage)
+  })
+})
+
+describe('fermeture à cheval sur des semaines (vue semaine)', () => {
+  test('du mercredi au mardi, trois semaines plus tard : toutes ses semaines sont hachurées', () => {
+    // Mercredi 23 décembre 2026 → mardi 5 janvier 2027 ; tâche du 14 décembre, 15 jours ouvrés
+    const fermeture = { date_debut: '2026-12-23', date_fin: '2027-01-05', est_bloquante: true }
+    assert.deepEqual(iso(plagesEnPause('2026-12-14', 15, [fermeture], 'week')), [['2026-12-21', '2027-01-10']])
+  })
+
+  test('une fermeture finie avant le début de la tâche ne hachure pas sa première semaine', () => {
+    const fermeture = { date_debut: '2026-12-21', date_fin: '2026-12-22', est_bloquante: true }
+    assert.deepEqual(plagesEnPause('2026-12-23', 3, [fermeture], 'week'), [])
   })
 })

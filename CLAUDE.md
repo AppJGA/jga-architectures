@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2090 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
+npm test         # 2092 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Plans, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -2338,8 +2338,9 @@ ligne », plus haut).
   (`shared/planning/pauseBarre.js`, testé dans `pauses-barres.test.js`).
   Chantier : `pausesDeLaBarre` (`geometrie.js`) pour la barre et ses
   segments ; le remplissage et l'avancement sont retirés par un masque CSS
-  (`styleMasque`). En vue Semaines, une semaine n'est en pause que si la
-  tâche n'y travaille aucun jour. Étude : la barre était déjà coupée en
+  (`styleMasque`). En vue Semaines, toute semaine de la barre qui contient un
+  jour de fermeture est en pause, comme le fond de la période dessiné sur
+  ses semaines entières (demande de l'agence, 2026-12-18). Étude : la barre était déjà coupée en
   fragments ; `pausesEntreFragments` (`types.js`) dessine le contour qui les
   relie. Rien pour les périodes informatives ni pour les segments d'étude
   (ils ne sautent pas les périodes).

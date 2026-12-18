@@ -283,9 +283,12 @@ function periodeBloquanteDu(date, periodes) {
  * dessine en contour seul, sous les hachures de la période — une barre pleine
  * laissait croire que l'on travaillait pendant les congés.
  *
- * Vue semaine : la barre couvre des semaines entières, une semaine n'est donc
- * en pause que si la tâche n'y travaille aucun jour (une fermeture du lundi au
- * mardi ne coupe pas la semaine). Vues jour et mois : au jour près.
+ * Vue semaine : comme le fond de la période, dessiné sur les semaines qu'elle
+ * touche, toute semaine de la barre qui contient un jour de fermeture est en
+ * pause (demande de l'agence, 2026-12-18 : les hachures de la barre allaient
+ * seulement sur les semaines sans aucun jour travaillé, et une fermeture
+ * commencée un mercredi laissait la barre pleine sur sa première semaine).
+ * Vues jour et mois : au jour près.
  *
  * @returns [{ debut, fin, periode }] — dates incluses, `periode` : celle du
  *   premier jour bloqué de la plage (sa couleur)
@@ -298,16 +301,13 @@ export function plagesEnPause(debut, duree, periodes = [], viewMode = 'day') {
   if (viewMode === 'week') {
     const plages = []
     for (let l = lundi(d0); l <= fin; l = decaler(l, 7)) {
-      let travaille = false
       let periode = null
-      for (let k = 0; k < 7; k++) {
+      for (let k = 0; k < 7 && !periode; k++) {
         const jour = decaler(l, k)
         if (jour < d0 || jour > fin) continue
-        const p = periodeBloquanteDu(jour, periodes)
-        if (p) periode ??= p
-        else if (jour.getDay() !== 0 && jour.getDay() !== 6) travaille = true
+        periode = periodeBloquanteDu(jour, periodes)
       }
-      if (travaille || !periode) continue
+      if (!periode) continue
       const precedente = plages[plages.length - 1]
       if (precedente && joursEntre(precedente.fin, l) === 1) precedente.fin = decaler(l, 6)
       else plages.push({ debut: l, fin: decaler(l, 6), periode })

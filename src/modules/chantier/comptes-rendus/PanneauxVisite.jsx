@@ -237,7 +237,8 @@ export function PanneauRemarque({ remarque, cr, lots, interlocuteurs, zones = []
     setOccupe(true)
     try {
       const payload = vieChantier ? {
-        ...champsEntree({ texte, zoneId, avecZone: zones.length > 0, forme: champsMiseEnForme(forme, formeDisponible) }),
+        // Le texte brut : la Vie du chantier garde ses retours à la ligne
+        ...champsEntree({ texte: description, zoneId, avecZone: zones.length > 0, forme: champsMiseEnForme(forme, formeDisponible) }),
         ...(!modification && { date_note: cr.date_reunion, est_nouveau: false }),
       } : {
         description: texte, statut, est_clos: PAR_CODE.get(statut).clos,

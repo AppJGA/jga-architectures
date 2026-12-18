@@ -46,12 +46,26 @@ export const aDesEntrees = (section) => entreesVieChantier(section).length > 0
  */
 export function champsEntree({ texte, zoneId = '', avecZone = false, forme = null }) {
   return {
-    description: String(texte ?? '').trim().replace(/[ \t]+/g, ' '),
+    description: texteEntree(texte),
     statut: STATUT_VIE_CHANTIER, est_clos: false, date_echeance: null,
     lot_id: null, interlocuteur_id: null,
     ...(forme ?? {}),
     ...(avecZone && { zone_id: zoneId || null }),
   }
+}
+
+/**
+ * Texte d'une entrée : souvent une liste (« Logement témoin : », puis une
+ * ligne par point), donc les retours à la ligne restent ; seules les espaces
+ * en trop et les lignes vides répétées partent.
+ */
+export function texteEntree(texte) {
+  return String(texte ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }
 
 /** Une entrée doit dire ou montrer quelque chose. */

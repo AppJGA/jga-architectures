@@ -28,7 +28,7 @@ export const REGLAGES_DEFAUT = {
   zones: 'non',             // non (par lot) | grouper : regrouper les remarques par zone
   avancement: 'oui',        // oui | non : tableau d'avancement des lots
   vieChantier: true,        // Vie du chantier (migration 098), avant les remarques
-  photosVie: 'grandes',     // petites | grandes : ses photos, qui en sont l'essentiel
+  photosVie: 'mosaique',    // mosaique (4 carrés par ligne) | grandes (2 par ligne, entières)
 }
 
 export const PIED_AGENCE = 'JGA Architectes • 69 rue de la République, 69002 Lyon • contact@jga-architectes.fr'
@@ -422,12 +422,45 @@ export function definitionPdf({ cr, affaire, sections, presences, convocations =
 
 // ─── Vie du chantier (migration 098) ─────────────────────────────────────────
 
-// Une entrée : sa zone, son texte, ses photos sur toute la largeur. Pas de
+// Un ancien réglage « petites » vaut la mosaïque
+export const modePhotosVie = (valeur) => (valeur === 'grandes' ? 'grandes' : 'mosaique')
+
+export const PHOTOS_PAR_LIGNE_MOSAIQUE = 4
+const ECART_MOSAIQUE = 6
+
+/**
+ * Mosaïque de vignettes carrées (déjà recadrées), quatre par ligne, sur
+ * toute la largeur. Une ligne ne se coupe pas d'une page à l'autre.
+ */
+export function mosaiquePhotos(photos, largeurTotale = LARGEUR_UTILE - 4, parLigne = PHOTOS_PAR_LIGNE_MOSAIQUE) {
+  const cote = (largeurTotale - ECART_MOSAIQUE * (parLigne - 1)) / parLigne
+  const lignes = []
+  for (let i = 0; i < photos.length; i += parLigne) {
+    const morceau = photos.slice(i, i + parLigne)
+    lignes.push({
+      columnGap: ECART_MOSAIQUE, margin: [0, 0, 0, ECART_MOSAIQUE], unbreakable: true,
+      columns: [
+        ...morceau.map((ph) => ({
+          width: cote,
+          stack: [
+            { image: ph.image, width: cote, height: cote },
+            ...(ph.legende ? [{ text: ph.legende, fontSize: 7, color: COULEUR.gris, margin: [0, 2, 0, 0] }] : []),
+          ],
+        })),
+        ...Array(parLigne - morceau.length).fill({ width: cote, text: '' }),
+      ],
+    })
+  }
+  return lignes
+}
+
+// Une entrée : sa zone, son texte (retours à la ligne gardés : souvent une
+// liste), puis la mosaïque de ses photos sur toute la largeur. Pas de
 // tableau : une entrée aux nombreuses photos doit pouvoir passer la page.
 export function blocVieChantier(section, { zones = [], images = {}, reglages }) {
   const entrees = entreesVieChantier(section)
   if (entrees.length === 0) return []
-  const taille = reglages?.photosVie ?? 'grandes'
+  const mode = modePhotosVie(reglages?.photosVie)
   return [{
     stack: [
       {
@@ -442,12 +475,14 @@ export function blocVieChantier(section, { zones = [], images = {}, reglages }) 
         return {
           margin: [2, i === 0 ? 0 : 4, 0, 6],
           stack: [
+            // Un filet sépare deux entrées
+            ...(i > 0 ? [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: LARGEUR_UTILE - 4, y2: 0, lineWidth: 0.5, lineColor: COULEUR.filet }], margin: [0, 0, 0, 8] }] : []),
             ...(zone ? [{ text: zone, fontSize: 7.5, color: '#1B3A5C', margin: [0, 0, 0, 2] }] : []),
             ...(e.description ? [{
-              text: e.description, margin: [0, 0, 0, photos.length > 0 ? 4 : 0],
+              text: e.description, margin: [0, 0, 0, photos.length > 0 ? 8 : 0],
               bold: forme.gras, italics: forme.italique, ...(forme.surligne && { background: COULEUR_SURLIGNE }),
             }] : []),
-            ...lignePhotos(photos, taille, LARGEUR_UTILE - 4),
+            ...(mode === 'mosaique' ? mosaiquePhotos(photos) : lignePhotos(photos, 'grandes', LARGEUR_UTILE - 4)),
           ],
         }
       }),

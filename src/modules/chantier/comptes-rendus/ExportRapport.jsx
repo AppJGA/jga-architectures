@@ -12,6 +12,7 @@ import { IconeExportPdf, IconeEmission } from '../../../shared/icones/IconesAffa
 import { libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { ModaleConfirmation } from '../../../shared/components/ModaleConfirmation'
 import { entreesVieChantier } from './vieChantierLogique'
+import { modePhotosVie } from './rapportLogique'
 
 // ─── Écran « Exporter le CR » ────────────────────────────────────────────────
 // Réglages du rapport, aperçu et téléchargement du PDF, archives des émissions,
@@ -300,8 +301,8 @@ export function ExportRapport({
           {entreesVieChantier(sections).length > 0 && (
             <Element titre="Vie du chantier" detail="Photos et avancement de cette visite, avant les remarques" actif={reglages.vieChantier} onChange={v => setReglages({ vieChantier: v })}>
               <SousReglage>
-                <Choix titre="Photos" valeur={reglages.photosVie} onChange={v => setReglages({ photosVie: v })}
-                  options={[['petites', 'Petites'], ['grandes', 'Grandes']]} />
+                <Choix titre="Photos" valeur={modePhotosVie(reglages.photosVie)} onChange={v => setReglages({ photosVie: v })}
+                  options={[['mosaique', 'Mosaïque (4 par ligne)'], ['grandes', 'Grandes (2 par ligne)']]} />
               </SousReglage>
             </Element>
           )}

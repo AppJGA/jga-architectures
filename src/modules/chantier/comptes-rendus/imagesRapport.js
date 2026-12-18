@@ -42,6 +42,33 @@ export function imagePourPdf(url, max = 1000, qualite = 0.72) {
 }
 
 /**
+ * Photo recadrée au centre en carré, en JPEG : les vignettes de la mosaïque
+ * de la Vie du chantier (migration 098) ont toutes la même taille, quelle que
+ * soit l'orientation de la photo. Mise en cache pour la session.
+ */
+export function carrePourPdf(url, cote = 600, qualite = 0.75) {
+  const cle = `carre|${url}|${cote}|${qualite}`
+  if (!cache.has(cle)) {
+    cache.set(cle, (async () => {
+      const image = await chargerImage(await blobDepuis(url))
+      const L = image.naturalWidth
+      const H = image.naturalHeight
+      const c = Math.min(L, H)
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.min(cote, c)
+      canvas.height = canvas.width
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = 'white'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(image, (L - c) / 2, (H - c) / 2, c, c, 0, 0, canvas.width, canvas.height)
+      return enJpeg(canvas, qualite)
+    })().catch((err) => { cache.delete(cle); throw err }))
+  }
+  return cache.get(cle)
+}
+
+/**
  * Photo de l'affaire en bandeau pour la page de garde : recadrée au centre
  * à la proportion voulue (largeur / hauteur), pour ne pas manger la page.
  */

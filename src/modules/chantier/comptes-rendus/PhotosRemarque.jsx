@@ -58,20 +58,23 @@ export function BoutonPhoto({ ctl, hauteur = 32 }) {
   )
 }
 
-// Miniatures sous la remarque, visionneuse et annotation
-export function PhotosDeRemarque({ ctl }) {
+// Miniatures sous la remarque, visionneuse et annotation. `mosaique` :
+// carrés sur toute la largeur, quatre par ligne (Vie du chantier, comme le PDF)
+export function PhotosDeRemarque({ ctl, mosaique = false }) {
   const { photos, liens, envoi, annotation, visionneuse } = ctl
   if (photos.length === 0 && !envoi && !annotation) return null
 
   return (
     <>
       {(photos.length > 0 || envoi) && (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+        <div style={mosaique
+          ? { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6, marginTop: 10 }
+          : { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
           {photos.map((p, i) => (
             <button
               key={p.id} type="button" onClick={() => ctl.ouvrir(i)}
               title={p.legende || 'Voir la photo'}
-              style={{ width: 64, height: 64, padding: 0, border: '0.5px solid rgba(0,0,0,0.12)', background: '#F1EFE8', cursor: 'zoom-in', overflow: 'hidden', flexShrink: 0 }}
+              style={{ ...(mosaique ? { width: '100%', aspectRatio: '1 / 1', minHeight: 0 } : { width: 64, height: 64 }), padding: 0, border: '0.5px solid rgba(0,0,0,0.12)', background: '#F1EFE8', cursor: 'zoom-in', overflow: 'hidden', flexShrink: 0 }}
             >
               {liens.get(p.chemin_miniature) && (
                 <img src={liens.get(p.chemin_miniature)} alt={p.legende || `Photo ${i + 1}`} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
@@ -79,7 +82,7 @@ export function PhotosDeRemarque({ ctl }) {
             </button>
           ))}
           {envoi && (
-            <div style={{ width: 64, height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontSize: 10, color: '#5E5854', border: '0.5px dashed rgba(0,0,0,0.25)', background: 'white' }}>
+            <div style={{ ...(mosaique ? { aspectRatio: '1 / 1' } : { width: 64, height: 64 }), display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontSize: 10, color: '#5E5854', border: '0.5px dashed rgba(0,0,0,0.25)', background: 'white' }}>
               Envoi de {envoi.total} photo{envoi.total > 1 ? 's' : ''}…
             </div>
           )}

@@ -38,7 +38,7 @@ function CarteEntree({ entree, zones, lectureSeule, grand, onModifier }) {
           background: forme.surligne ? COULEUR_SURLIGNE : 'transparent',
         }}>{entree.description}</p>
       )}
-      <PhotosDeRemarque ctl={photos} />
+      <PhotosDeRemarque ctl={photos} mosaique />
       {!lectureSeule && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, justifyContent: 'flex-end' }}>
           <label style={bouton(grand)} title="Prendre une photo">

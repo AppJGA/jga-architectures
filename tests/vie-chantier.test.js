@@ -8,12 +8,12 @@ import assert from 'node:assert/strict'
 import { test, describe } from 'node:test'
 
 import {
-  champsEntree, entreePrete, entreesVieChantier, sansVieChantier, sectionVieChantier,
+  champsEntree, entreePrete, texteEntree, entreesVieChantier, sansVieChantier, sectionVieChantier,
   assurerSectionVieChantier, STATUT_VIE_CHANTIER, TYPE_VIE_CHANTIER,
 } from '../src/modules/chantier/comptes-rendus/vieChantierLogique.js'
 import { ordonnerParties, numeroterParties, numerosParties } from '../src/modules/chantier/comptes-rendus/remarquesLogique.js'
 import { preparerReprise, compterPointsEnCours, infosStatut } from '../src/modules/chantier/comptes-rendus/crLogique.js'
-import { selectionnerSections, definitionPdf, REGLAGES_DEFAUT } from '../src/modules/chantier/comptes-rendus/rapportLogique.js'
+import { selectionnerSections, definitionPdf, REGLAGES_DEFAUT, mosaiquePhotos, modePhotosVie } from '../src/modules/chantier/comptes-rendus/rapportLogique.js'
 import { groupesVisite, filtreVisite } from '../src/modules/chantier/comptes-rendus/visiteLogique.js'
 
 const entree = (id, description, ordre = 0, extra = {}) => ({ id, description, ordre, statut: STATUT_VIE_CHANTIER, numero: null, sous_remarques: [], ...extra })
@@ -31,6 +31,11 @@ describe('entrées', () => {
     assert.equal(infosStatut(c).clos, false)
     assert.notEqual(infosStatut(c).famille, 'rouge', 'jamais « à traiter »')
     assert.equal('zone_id' in champsEntree({ texte: 'x' }), false, 'sans zones dans l’affaire, la colonne n’est pas envoyée')
+  })
+
+  test('texte : une liste garde ses retours à la ligne', () => {
+    assert.equal(texteEntree('  Logement témoin :  \nManque :\n  barre de douche\n\n\n\nVRD :   cour  '), 'Logement témoin :\nManque :\nbarre de douche\n\nVRD : cour')
+    assert.equal(champsEntree({ texte: 'A\r\nB' }).description, 'A\nB')
   })
 
   test('une entrée peut n’être que des photos, pas vide', () => {
@@ -123,9 +128,24 @@ describe('PDF', () => {
     entreprises([{ id: 'R', numero: 1, description: 'Raccorder la descente', statut: 'a_faire', lot_id: 'L1', sous_remarques: [] }]),
   ], 5)
 
-  test('réglage par défaut : imprimée, photos grandes', () => {
+  test('réglage par défaut : imprimée, photos en mosaïque', () => {
     assert.equal(REGLAGES_DEFAUT.vieChantier, true)
-    assert.equal(REGLAGES_DEFAUT.photosVie, 'grandes')
+    assert.equal(modePhotosVie(REGLAGES_DEFAUT.photosVie), 'mosaique')
+    assert.equal(modePhotosVie('petites'), 'mosaique', 'ancien réglage')
+    assert.equal(modePhotosVie('grandes'), 'grandes')
+  })
+
+  test('mosaïque : quatre carrés par ligne sur toute la largeur, la dernière complétée', () => {
+    const photos = Array.from({ length: 6 }, (_, i) => ({ image: `img${i}`, legende: null }))
+    const lignes = mosaiquePhotos(photos, 520)
+    assert.equal(lignes.length, 2)
+    assert.equal(lignes[0].columns.length, 4)
+    assert.equal(lignes[1].columns.length, 4, 'cases vides pour garder la grille')
+    const { image, width, height } = lignes[0].columns[0].stack[0]
+    assert.equal(image, 'img0')
+    assert.equal(width, height, 'carrée')
+    assert.equal(Math.round(width * 4 + 6 * 3), 520)
+    assert.equal(lignes[0].unbreakable, true)
   })
 
   test('avant les remarques, avec sa zone et ses photos', () => {

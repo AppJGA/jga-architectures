@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2168 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, vie du chantier, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
+npm test         # 2170 tests node --test (plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, vie du chantier, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -331,8 +331,14 @@ création avec reprise de la visite précédente) et `useCompteRendu` (un CR).
   elle a une entrée, les remarques passent en VII / VIII
   (`numeroterParties`, `ordonnerParties` la place avant elles) ; sans
   entrée, rien ne bouge. PDF : après les généralités, avant les remarques
-  (`blocVieChantier`), dans toutes les versions par entreprise ; réglages
-  `vieChantier` (coché) et `photosVie` (grandes par défaut, photos chargées
+  (`blocVieChantier`), dans toutes les versions par entreprise : texte avec
+  ses retours à la ligne (`texteEntree` : une entrée est souvent une liste),
+  puis **mosaïque** de vignettes carrées, quatre par ligne
+  (`mosaiquePhotos`, photos recadrées au centre par `carrePourPdf`, d'après
+  la mise en page d'Archipad montrée par l'agence) ; même mosaïque à l'écran
+  (`PhotosDeRemarque mosaique`). Réglages `vieChantier` (coché) et
+  `photosVie` (`mosaique` par défaut, ou `grandes` : 2 par ligne, entières ;
+  `modePhotosVie`, un ancien « petites » vaut la mosaïque ; photos chargées
   à part, `images.photosVie`) ; décochée, les parties reprennent leurs
   numéros. Sans la 098 (sonde `vie_chantier_disponible()`, `vieChantier` du
   `CrContexte`), la partie n'apparaît pas.

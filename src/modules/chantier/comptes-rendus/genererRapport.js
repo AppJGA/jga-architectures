@@ -1,7 +1,7 @@
 // ─── Fabrication du PDF d'un compte rendu, dans le navigateur ────────────────
 
-import { definitionPdf, selectionnerSections, remarquesDesSections, nomFichierCr, reglagesEffectifs } from './rapportLogique'
-import { imagePourPdf, extraitPlanPourPdf, plancheAvecPastilles, bandeauPourPdf } from './imagesRapport'
+import { definitionPdf, selectionnerSections, remarquesDesSections, nomFichierCr, reglagesEffectifs, modePhotosVie } from './rapportLogique'
+import { imagePourPdf, carrePourPdf, extraitPlanPourPdf, plancheAvecPastilles, bandeauPourPdf } from './imagesRapport'
 import { infosStatut } from './crLogique'
 import { libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { sansVieChantier, sectionVieChantier, entreesVieChantier } from './vieChantierLogique'
@@ -118,15 +118,21 @@ export async function genererPdfCr({ cr, affaire, sections, presences, convocati
       ...reglages, photos: 'aucune', plans: ['planches', 'les_deux'].includes(reglages.plans) ? 'planches' : 'aucun',
     },
   })
+  // Photos de la Vie du chantier : carrées pour la mosaïque, entières sinon
   if (entreesVie.length > 0) {
-    const vie = await imagesDocument({
-      elements: entreesVie.map((e) => ({ id: e.id, numero: null, couleur: '#1B3A5C' })),
-      photos: (photos ?? []).map((p) => ({ cle: p.remarque_id, chemin: p.chemin, legende: p.legende })),
-      pastilles: [], liensPhotos, plansCr,
-      reglages: { photos: reglages.photosVie ?? 'grandes', plans: 'aucun' },
-    })
-    images.photosVie = vie.images.photos
-    avertissements.push(...vie.avertissements)
+    const ids = new Set(entreesVie.map((e) => e.id))
+    const retenues = (photos ?? []).filter((p) => ids.has(p.remarque_id))
+      .sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0))
+    const liens = retenues.length ? await liensPhotos(retenues.map((p) => p.chemin)) : new Map()
+    const mosaique = modePhotosVie(reglages.photosVie) === 'mosaique'
+    let ratees = 0
+    const pretes = await Promise.all(retenues.map((p) => (mosaique ? carrePourPdf(liens.get(p.chemin)) : imagePourPdf(liens.get(p.chemin), 1000))
+      .then((image) => ({ p, image }), (err) => { console.warn('PDF, photo non chargée :', err); ratees += 1; return { p, image: null } })))
+    images.photosVie = new Map()
+    for (const { p, image } of pretes) {
+      if (image) images.photosVie.set(p.remarque_id, [...(images.photosVie.get(p.remarque_id) ?? []), { image, legende: p.legende }])
+    }
+    if (ratees > 0) avertissements.push(`${ratees} photo${ratees > 1 ? 's' : ''} de la Vie du chantier non chargée${ratees > 1 ? 's' : ''}`)
   }
   if (reglages.photoAffaire && affaire?.photo_url) {
     try { images.photoAffaire = await bandeauPourPdf(affaire.photo_url) } catch (err) {

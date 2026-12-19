@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useOuvertureRecherche } from '../../../shared/recherche/useOuvertureRecherche'
-import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2, Landmark, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileDown, X, AlertTriangle, FileSpreadsheet, ChevronDown, Check, ListFilter, FileText, Paperclip, Undo2, Landmark, ListPlus, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { IconeFinancierChantier, IconeFtm } from '../../../shared/icones/IconesAffaire'
 import { useSuiviFinancier } from '../../../shared/hooks/useSuiviFinancier'
 import { useAffaire } from '../../../shared/hooks/useAffaires'
@@ -25,22 +25,12 @@ import { VisionneuseDevis } from './VisionneuseDevis'
 import { refusDevis } from './devisLogique'
 import { margeAdmissible, margeModifiable, depasseMarge, lotDepasseMarge, lotsAuDelaDeLaMarge, libelleMarge, MENTION_PREFECTURE } from './margeLogique'
 import { ModaleMarge } from './ModaleMarge'
-import { CATEGORIES_FINANCIER, partsLigne, montantsDepuisParts, etatMontantsInitial, saisirMontant, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from './tableauLogique'
+import { CATEGORIES_FINANCIER, ligneComptee, plusMoinsValues, montantsDepuisParts, etatMontantsInitial, saisirMontant, colonnesTravaux, montantsCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins, resteAFaire, libellesResteAFaire } from './tableauLogique'
+import { CATEGORIES as CAT, STATUTS as STATUT, ROUGE_PLUS, VERT_MOINS, couleurSens } from './categoriesFinancier'
+import { detailLigne, saisieDepuisDetail, postesDepuisMontants, lireSaisieDetail } from './detailDevisLogique'
+import { DetailDevis } from './DetailDevis'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
-
-const CAT = {
-  aleas:          { label: 'Aléa chantier',    color: '#E8602C', bg: 'rgba(232,96,44,0.10)', emoji: '🔶' },
-  adaptation_moe: { label: 'Adapt./Err. MOE',  color: '#4B5563', bg: '#F3F4F6', emoji: '🔧' },
-  demande_mo:     { label: 'Demande MO',       color: '#1B3A5C', bg: 'rgba(27,58,92,0.10)', emoji: '👤' },
-}
-
-const STATUT = {
-  avenant_signe: { label: 'Avenant signé', bg: 'rgba(42,138,78,0.12)', color: '#2A8A4E' },
-  devis_valide:  { label: 'Devis validé',  bg: 'rgba(232,96,44,0.10)', color: '#993C1D' },
-  en_attente:    { label: 'En attente',    bg: '#FEF3C7', color: '#92400E' },
-  refuse:        { label: 'Refusé',        bg: '#F1EFE8', color: '#9C9591' },
-}
 
 const FILTERS = [
   { id: 'all', label: 'Tous' },
@@ -56,9 +46,11 @@ const PLACEHOLDERS = {
   demande_mo:     "Ex : Ajout d'une cloison demandée par le MO…",
 }
 
-// Flex widths partagés. `pm` : une colonne plus-value ou moins-value d'une
-// catégorie ; `net` : la colonne unique d'une catégorie regroupée
-const C = { des: 2.6, ent: 1.6, pm: 1.2, net: 1.5, ht: 1.5, pct: 0.95, ttc: 1.5, act: 0.5 }
+// Flex widths partagés. `des` : lot, entreprise et désignation, dans la même
+// colonne (demande de l'agence, 2026-12-19) ; `pm` : une colonne plus-value ou
+// moins-value d'une catégorie ; `net` : une catégorie regroupée ; `unique` :
+// les trois catégories ensemble
+const C = { des: 3.6, statut: 1.4, pm: 1.2, net: 1.5, unique: 1.9, ht: 1.5, pct: 0.95, ttc: 1.5, act: 0.5 }
 
 // Catégories regroupées en une colonne, réglées par le bouton de leur titre
 // et retenues par affaire sur l'appareil ; le PDF suit le même réglage
@@ -82,7 +74,7 @@ const ColonnesTravaux = createContext({ colonnes: colonnesTravaux({}), pctSepare
 const ECART_COLONNES = 4
 function useGrille() {
   const { colonnes, pctSepare } = useContext(ColonnesTravaux)
-  const largeurs = [C.des, C.ent, ...colonnes.map(c => (c.sens === 'net' ? C.net : C.pm)), C.ht, ...(pctSepare ? [C.pct, C.pct] : [C.pct]), C.ttc, C.act]
+  const largeurs = [C.des, C.statut, ...colonnes.map(c => C[c.sens] ?? C.pm), C.ht, ...(pctSepare ? [C.pct, C.pct] : [C.pct]), C.ttc, C.act]
   return {
     display: 'grid', alignItems: 'center', columnGap: ECART_COLONNES,
     gridTemplateColumns: largeurs.map(f => `minmax(0, ${f}fr)`).join(' '),
@@ -95,8 +87,6 @@ function useGrille() {
 // que les trois aient la même largeur utile.
 const MARGE_TABLEAU = 20
 const GOUTTIERE = { overflow: 'hidden', scrollbarGutter: 'stable' }
-
-const ENTETES_CAT = { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -115,7 +105,7 @@ function pct(v) {
 // l'agence) : en deçà, une plus-value garde une teinte neutre.
 const ORANGE_MARGE = '#E8602C'
 function colorDelta(v, marge) {
-  if (v <= 0) return '#2A8A4E'
+  if (v < 0) return VERT_MOINS
   if (depasseMarge(v, marge)) return ORANGE_MARGE
   return '#5E5854'
 }
@@ -148,44 +138,43 @@ function MentionPrefecture({ lot, marge }) {
   )
 }
 
-function montantColor(v, cat) {
-  if (!v) return 'var(--jga-beige)'
-  if (v < 0) return '#2A8A4E'
-  if (cat === 'aleas') return '#E8602C'
-  if (cat === 'demande_mo') return '#1B3A5C'
-  return '#B8412C'
+// Un montant de travaux supplémentaires : rouge gras en plus, vert gras en
+// moins, sur le fond de sa catégorie ; `mention` l'écrit en toutes lettres
+// quand les trois catégories partagent la colonne
+function MontantTravaux({ v, cat, taille = 12, attenue = false, barre = false, mention = false }) {
+  const c = CAT[cat]
+  return (
+    <span title={c ? `${c.label} : ${v > 0 ? 'plus-value' : 'moins-value'}` : undefined} style={{
+      display: 'flex', alignItems: 'baseline', justifyContent: 'flex-end', gap: 6,
+      padding: '2px 6px', borderRadius: 2, lineHeight: 1.35, backgroundColor: c ? c.fond : 'transparent',
+    }}>
+      {mention && c && <span style={{ fontSize: 9.5, fontWeight: 500, color: c.texte, marginRight: 'auto' }}>{c.court}</span>}
+      <span style={{ fontSize: taille, fontWeight: 700, color: attenue ? '#9C9591' : couleurSens(v), textDecoration: barre ? 'line-through' : 'none' }}>
+        {v > 0 ? '+' : ''}{euro(v)}
+      </span>
+    </span>
+  )
 }
 
-// Les cases des travaux supplémentaires : pour chaque catégorie, ses
-// plus-values puis ses moins-values (demande de l'agence, 2026-12-18 : dans
-// une seule colonne, une moins-value effaçait une plus-value), ou le net si
-// elle est regroupée. Sans `pm`, des tirets (ligne du marché de base).
-function CasesPlusMoins({ pm, taille = 12, gras = false, attenue = false, barre = false }) {
+// Les cases des travaux supplémentaires : la colonne unique, ou les colonnes
+// de chaque catégorie (plus et moins, ou leur net). Une case vide le reste :
+// les tirets de toutes les catégories noyaient le montant (remarque des
+// collaborateurs, 2026-12-19). `total` : la colonne unique ne dit que le net.
+function CasesPlusMoins({ pm, taille = 12, attenue = false, barre = false, total = false }) {
   const { colonnes } = useContext(ColonnesTravaux)
-  return colonnes.map(({ cat, sens }) => {
-    const v = valeurCase(pm, cat, sens)
-    return (
-      <div key={`${cat}-${sens}`} style={{
-        minWidth: 0, textAlign: 'right', fontSize: taille, fontWeight: gras ? 500 : 400, whiteSpace: 'nowrap',
-        // Un filet sépare les catégories
-        borderLeft: sens !== 'moins' ? '0.5px solid rgba(0,0,0,0.06)' : 'none',
-      }}>
-        {v ? (
-          <span style={{ color: attenue ? '#9C9591' : montantColor(v, cat), textDecoration: barre ? 'line-through' : 'none' }}>
-            {v > 0 ? '+' : ''}{euro(v)}
-          </span>
-        ) : <span style={{ color: 'rgba(0,0,0,0.15)' }}>—</span>}
-      </div>
-    )
-  })
+  return colonnes.map(colonne => (
+    <div key={`${colonne.cat}-${colonne.sens}`} style={{ minWidth: 0, textAlign: 'right', whiteSpace: 'nowrap', display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {montantsCase(pm, colonne, { total }).map(({ cat, v }) => (
+        <MontantTravaux key={`${cat}-${v > 0}`} v={v} cat={cat} taille={taille} attenue={attenue} barre={barre} mention={colonne.sens === 'unique'} />
+      ))}
+    </div>
+  ))
 }
 
 // Le % du marché : une colonne (le net, avec l'alerte de la marge) ou deux,
 // plus-values et moins-values (demande de l'agence, 2026-12-18, comme les
 // catégories). La marge de préfecture se compare toujours au net : séparé,
 // le dépassement reste signalé par la rangée sous le lot.
-const VERT_MV = '#2A8A4E'
-const ROUILLE_PV = '#B8412C'
 function CasesPourcent({ pm, marche = 0, marge, taille = 12, gras = false, base = false, vide = false }) {
   const { pctSepare } = useContext(ColonnesTravaux)
   const style = { minWidth: 0, textAlign: 'right', fontSize: taille, fontWeight: gras ? 500 : 400, whiteSpace: 'nowrap' }
@@ -196,8 +185,8 @@ function CasesPourcent({ pm, marche = 0, marge, taille = 12, gras = false, base 
   const tiret = <span style={{ color: 'rgba(0,0,0,0.15)' }}>—</span>
   return (
     <>
-      <div style={{ ...style, color: ROUILLE_PV }}>{p.plus ? pct(p.plus) : tiret}</div>
-      <div style={{ ...style, color: VERT_MV }}>{p.moins ? pct(p.moins) : tiret}</div>
+      <div style={{ ...style, color: ROUGE_PLUS }}>{p.plus ? pct(p.plus) : tiret}</div>
+      <div style={{ ...style, color: VERT_MOINS }}>{p.moins ? pct(p.moins) : tiret}</div>
     </>
   )
 }
@@ -266,6 +255,9 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
   // deux montants parmi plus-value, moins-value et net, le troisième se
   // calcule (`saisirMontant`). La ligne garde le net (`montantsDepuisParts`).
   const [saisieMontants, setSaisieMontants] = useState(() => etatMontantsInitial(editingLigne))
+  // Détail du devis, poste par poste (migration 099) : vide, le montant se
+  // saisit globalement ; rempli, il se calcule
+  const [postes, setPostes] = useState(() => saisieDepuisDetail(editingLigne))
   const [erreurEnregistrement, setErreurEnregistrement] = useState(null)
   const [statut, setStatut] = useState(editingLigne?.statut ?? 'en_attente')
   const [reference, setReference] = useState(editingLigne?.reference ?? '')
@@ -280,10 +272,20 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
   const devisActuel = editingLigne?.devis_chemin && !retirerDevis ? (editingLigne.devis_nom || 'devis.pdf') : null
   const [saving, setSaving] = useState(false)
 
-  const montants = montantsDepuisParts(saisieMontants.plus, saisieMontants.moins)
+  const detaille = postes.length > 0
+  const saisieDetail = detaille ? lireSaisieDetail(postes, categorie) : null
+  const montants = detaille
+    ? montantsDepuisParts(saisieDetail.totaux.plus, saisieDetail.totaux.moins)
+    : montantsDepuisParts(saisieMontants.plus, saisieMontants.moins)
   const computedTtc = montants.montant_ht * (tva ?? 1.20)
   const deuxParts = montants.moins_value_ht != null
-  const canSave = intitule.trim() && !saisieMontants.vide && !saisieMontants.erreur && lotId
+  const montantPret = detaille ? !saisieDetail.erreur : !saisieMontants.vide && !saisieMontants.erreur
+  const canSave = intitule.trim() && montantPret && lotId
+  // Sans poste, on revient au montant global, tel que le détail le donnait
+  const changerPostes = (liste) => {
+    if (liste.length === 0) setSaisieMontants(etatMontantsInitial(montants))
+    setPostes(liste)
+  }
 
   const handleSubmit = async () => {
     if (!canSave) return
@@ -294,6 +296,9 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
     const { error } = await onSave({
       lot_id: lotId, categorie, intitule: intitule.trim(), montant_ht: montants.montant_ht, statut,
       ...(deuxParts || editingLigne?.moins_value_ht != null ? { moins_value_ht: montants.moins_value_ht } : {}),
+      // Envoyé seulement s'il y en a un, ou pour en effacer un : sans la 099,
+      // une ligne non détaillée s'enregistre comme avant
+      ...(detaille ? { detail: saisieDetail.detail } : editingLigne?.detail ? { detail: null } : {}),
       reference: reference.trim() || null,
       date_devis: dateDevis || null,
       numero_avenant: String(numeroAvenant).trim() || null,
@@ -311,7 +316,7 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
 
   return (
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-      <div style={{ backgroundColor: 'white', borderRadius: 0, padding: 28, width: '100%', maxWidth: 500, maxHeight: '90vh', overflowY: 'auto' }}>
+      <div style={{ backgroundColor: 'white', borderRadius: 0, padding: 28, width: '100%', maxWidth: detaille ? 640 : 500, maxHeight: '90vh', overflowY: 'auto' }}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
           <h2 style={{ fontSize: 15, fontWeight: 500, color: '#1F1B17' }}>
@@ -344,10 +349,10 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
                   onClick={() => setCategorie(key)}
                   style={{
                     padding: '9px 6px', borderRadius: 2, cursor: 'pointer',
-                    border: `1.5px solid ${categorie === key ? cfg.color : 'rgba(0,0,0,0.1)'}`,
-                    backgroundColor: categorie === key ? cfg.bg : 'transparent',
+                    border: `1.5px solid ${categorie === key ? cfg.texte : 'rgba(0,0,0,0.1)'}`,
+                    backgroundColor: categorie === key ? cfg.fond : 'transparent',
                     fontSize: 11, fontWeight: 500,
-                    color: categorie === key ? cfg.color : '#5E5854',
+                    color: categorie === key ? cfg.texte : '#5E5854',
                     textAlign: 'center',
                   }}
                 >
@@ -371,12 +376,22 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
           </div>
 
           {/* Montants : un devis peut ajouter et retirer à la fois ; deux
-              champs saisis, le troisième calculé */}
+              champs saisis, le troisième calculé. Ou détaillé, poste par poste */}
+          {detaille ? (
+            <div>
+              <label style={LABEL}>Détail du devis</label>
+              <DetailDevis postes={postes} onChange={changerPostes} categorieDevis={categorie} totaux={saisieDetail.totaux}
+                onAbandonner={() => changerPostes([])} />
+              <p style={{ fontSize: 11, color: 'var(--jga-beige)', marginTop: 4 }}>
+                {saisieDetail.erreur ?? `≈ ${euro(computedTtc) ?? '0,00 €'} TTC. Chaque poste compte dans sa catégorie.`}
+              </p>
+            </div>
+          ) : (
           <div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
               {[
-                { champ: 'plus', libelle: 'Plus-value HT', signe: '+', couleur: '#B8412C', fond: 'rgba(232,96,44,0.10)' },
-                { champ: 'moins', libelle: 'Moins-value HT', signe: '−', couleur: '#2A8A4E', fond: 'rgba(42,138,78,0.12)' },
+                { champ: 'plus', libelle: 'Plus-value HT', signe: '+', couleur: ROUGE_PLUS, fond: 'rgba(193,32,26,0.08)' },
+                { champ: 'moins', libelle: 'Moins-value HT', signe: '−', couleur: VERT_MOINS, fond: 'rgba(28,122,64,0.10)' },
                 { champ: 'net', libelle: 'Net HT', signe: '=', couleur: '#1F1B17', fond: 'rgba(0,0,0,0.05)' },
               ].map(c => {
                 const calcule = saisieMontants.calcules.includes(c.champ) && saisieMontants.valeurs[c.champ] !== ''
@@ -419,7 +434,12 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
                   : `Net : ${montants.montant_ht > 0 ? '+' : ''}${euro(montants.montant_ht) ?? '0,00 €'} HT${montants.montant_ht ? ` ≈ ${euro(computedTtc)} TTC` : ''}`}
               </p>
             )}
+            <button type="button" onClick={() => setPostes(postesDepuisMontants(saisieMontants.plus, saisieMontants.moins))}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 8, padding: '5px 10px', minHeight: 0, borderRadius: 3, border: '0.5px solid #2A8A4E', background: 'transparent', color: '#2A8A4E', fontSize: 11.5, cursor: 'pointer' }}>
+              <ListPlus size={13} /> Détailler les plus et moins-values du devis
+            </button>
           </div>
+          )}
 
           {/* Statut + Référence */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -542,12 +562,12 @@ function LigneModal({ lots, editingLigne, defaultLotId, onSave, onClose, tva }) 
 // doit garder la place (demande de l'agence). Intitulé au-dessus, montant
 // dessous, blocs bien espacés pour que les montants ne se collent pas ;
 // l'alerte des aléas colore leur chiffre au lieu d'ajouter une rangée.
-function Chiffre({ label, valeur, sous, couleur, alerte, title }) {
+function Chiffre({ label, valeur, sous, couleur, alerte, title, fond }) {
   const teinte = alerte ? '#92400E' : null
   return (
     <div title={title} style={{
       display: 'flex', flexDirection: 'column', gap: 1, padding: '4px 18px', whiteSpace: 'nowrap',
-      backgroundColor: alerte ? '#FEF3C7' : 'transparent', borderRadius: 2,
+      backgroundColor: alerte ? '#FDE68A' : fond ?? 'transparent', borderRadius: 2,
     }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 500, color: teinte ?? '#9C9591', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
         {alerte && <AlertTriangle size={11} />}
@@ -601,15 +621,15 @@ function Bandeau({ totaux, affaire, tva, onModifier, marge, nbAuDela = 0, onModi
     }}>
       <Chiffre label="Marchés" valeur={`${euro(marches_base_ht) ?? '—'} HT`} />
       {separateur}
-      <Chiffre label="Aléas" valeur={signe(total_aleas_ht)} couleur="#E8602C" alerte={aleaAlert}
+      <Chiffre label="Aléas" valeur={signe(total_aleas_ht)} couleur={couleurSens(total_aleas_ht)} fond={CAT.aleas.fond} alerte={aleaAlert}
         sous={marches_base_ht > 0 ? `${alea_budget_pct.toFixed(1).replace('.', ',')} % / ${seuilPct} %` : null}
         title={aleaAlert
           ? `Les aléas dépassent le seuil contractuel de ${seuilPct} % : un avenant au contrat peut être nécessaire.`
           : `Seuil contractuel des aléas : ${seuilPct} %`} />
       {separateur}
-      <Chiffre label="Adapt. MOE" valeur={signe(total_adaptation_ht)} couleur={montantColor(total_adaptation_ht, 'adaptation_moe')} />
+      <Chiffre label="Adapt. MOE" valeur={signe(total_adaptation_ht)} couleur={couleurSens(total_adaptation_ht)} fond={CAT.adaptation_moe.fond} />
       {separateur}
-      <Chiffre label="Dem. MO" valeur={signe(total_mo_ht)} couleur="#1B3A5C" />
+      <Chiffre label="Dem. MO" valeur={signe(total_mo_ht)} couleur={couleurSens(total_mo_ht)} fond={CAT.demande_mo.fond} />
       {separateur}
       <Chiffre label="Total" valeur={`${euro(total_general_ht) ?? '—'} HT`} couleur={colorDelta(delta_pct, marge)}
         sous={[`${euro(total_general_ttc) ?? '—'} TTC`, marches_base_ht > 0 ? pct(delta_pct) : null].filter(Boolean).join(' · ')} />
@@ -646,30 +666,40 @@ const BOUTON_REGROUPER = {
 function TableHeader({ tva, regroupees, onBasculer }) {
   const { colonnes, pctSepare } = useContext(ColonnesTravaux)
   const grille = useGrille()
+  const unique = !!regroupees?.unique
   return (
     <div style={{ ...GOUTTIERE, padding: `8px ${MARGE_TABLEAU}px 7px`, backgroundColor: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)', flexShrink: 0 }}>
       {/* Chaque catégorie coiffe ses colonnes (deux, ou une si elle est
           regroupée) ; le bouton à côté du titre regroupe ou sépare ses
           colonnes + et −. */}
       <div style={{ ...grille, height: 24, alignItems: 'stretch' }}>
-        <div />
-        <div />
-        {CATEGORIES_FINANCIER.map(cat => {
+        {/* Une colonne pour les trois catégories, ou une par catégorie */}
+        <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+          {onBasculer && (
+            <button type="button" className="no-print" onClick={() => onBasculer('unique')} data-consultation="libre"
+              title={unique ? 'Une colonne par catégorie : aléas, adaptations MOE, demandes MO' : 'Les trois catégories dans une seule colonne, chacune sous sa couleur'}
+              style={{ ...BOUTON_REGROUPER, width: 'auto', height: 20, gap: 5, padding: '0 8px', fontSize: 10.5, color: '#5E5854', whiteSpace: 'nowrap' }}>
+              {unique ? <ChevronsLeftRight size={12} strokeWidth={2} /> : <ChevronsRightLeft size={12} strokeWidth={2} />}
+              {unique ? 'Séparer les catégories' : 'Une seule colonne'}
+            </button>
+          )}
+        </div>
+        {unique ? <div /> : CATEGORIES_FINANCIER.map(cat => {
           const regroupee = !!regroupees?.[cat]
           const Icone = regroupee ? ChevronsLeftRight : ChevronsRightLeft
           return (
             <div key={cat} style={{
               gridColumn: `span ${regroupee ? 1 : 2}`, minWidth: 0,
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-              ...TH, color: CAT[cat].color, whiteSpace: 'nowrap',
-              paddingBottom: 4, borderBottom: `1px solid ${CAT[cat].color}`,
+              ...TH, color: CAT[cat].texte, whiteSpace: 'nowrap',
+              backgroundColor: CAT[cat].fond, borderRadius: 2,
             }}>
-              <span>{ENTETES_CAT[cat]}</span>
+              <span>{CAT[cat].entete}</span>
               {onBasculer && (
                 <button type="button" className="no-print" onClick={() => onBasculer(cat)} data-consultation="libre"
                   title={regroupee ? 'Séparer les plus-values et les moins-values' : 'Regrouper plus-values et moins-values en une colonne'}
-                  aria-label={regroupee ? `${ENTETES_CAT[cat]} : séparer plus et moins` : `${ENTETES_CAT[cat]} : regrouper en une colonne`}
-                  style={{ ...BOUTON_REGROUPER, color: CAT[cat].color }}>
+                  aria-label={regroupee ? `${CAT[cat].entete} : séparer plus et moins` : `${CAT[cat].entete} : regrouper en une colonne`}
+                  style={{ ...BOUTON_REGROUPER, color: CAT[cat].texte }}>
                   <Icone size={12} strokeWidth={2} />
                 </button>
               )}
@@ -697,9 +727,11 @@ function TableHeader({ tva, regroupees, onBasculer }) {
         <div />
       </div>
       <div style={{ ...grille, marginTop: 7 }}>
-        <div style={TH}>Lot / Désignation</div>
-        <div style={TH}>Entreprise</div>
-        {colonnes.map(({ cat, sens }) => (
+        <div style={TH}>Lot – Entreprise / Désignation</div>
+        <div style={{ ...TH, textAlign: 'center' }}>Statut</div>
+        {unique ? (
+          <div title="Plus-values en rouge, moins-values en vert ; la couleur du fond dit la catégorie" style={{ minWidth: 0, textAlign: 'right', ...TH }}>Travaux suppl. HT</div>
+        ) : colonnes.map(({ cat, sens }) => (
           <div key={`${cat}-${sens}`}
             title={`${CAT[cat].label} : ${sens === 'plus' ? 'plus-values' : sens === 'moins' ? 'moins-values' : 'plus-values et moins-values additionnées'}`}
             // « Net » centré sous son titre (demande de l'agence) ; + et −
@@ -765,10 +797,12 @@ function MenuStatut({ ligne, onChanger }) {
   }, [ouvert])
 
   const etiquette = {
-    fontSize: 10, fontWeight: 500, backgroundColor: st.bg, color: st.color, borderRadius: 3,
-    padding: '1px 7px', whiteSpace: 'nowrap', flexShrink: 0, textDecoration: 'none',
+    fontSize: 10.5, fontWeight: 600, backgroundColor: st.bg, color: st.color, borderRadius: 3,
+    border: `1px solid ${st.bord}`, padding: '2px 7px', whiteSpace: 'nowrap', textDecoration: 'none',
+    // Toute la largeur de la colonne : les statuts se lisent d'un coup d'œil
+    width: '100%', boxSizing: 'border-box', textAlign: 'center', minWidth: 0, overflow: 'hidden',
   }
-  if (!onChanger) return <span style={etiquette}>{st.label}</span>
+  if (!onChanger) return <span style={{ ...etiquette, display: 'block' }}>{st.label}</span>
 
   const choix = ligne.ftm_id ? STATUTS_FTM : Object.keys(STATUT)
   const basculer = () => {
@@ -790,9 +824,8 @@ function MenuStatut({ ligne, onChanger }) {
         title={ligne.ftm_id ? 'Changer la décision de la fiche' : 'Changer le statut'}
         aria-haspopup="menu" aria-expanded={ouvert}
         style={{
-          ...etiquette, display: 'inline-flex', alignItems: 'center', gap: 3, minHeight: 0,
-          border: `0.5px solid ${ouvert ? st.color : 'transparent'}`, cursor: 'pointer',
-          padding: '1px 4px 1px 7px', opacity: enCours ? 0.5 : 1,
+          ...etiquette, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 0,
+          cursor: 'pointer', padding: '2px 4px 2px 7px', opacity: enCours ? 0.5 : 1,
         }}>
         {st.label}
         <ChevronDown size={11} strokeWidth={2.2} />
@@ -816,7 +849,7 @@ function MenuStatut({ ligne, onChanger }) {
                   padding: '4px 8px', border: 'none', background: actuel ? '#FAF7F2' : 'transparent',
                   cursor: 'pointer', textAlign: 'left',
                 }}>
-                <span style={{ fontSize: 11, fontWeight: 500, backgroundColor: s.bg, color: s.color, borderRadius: 3, padding: '2px 8px', whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: 11, fontWeight: 500, backgroundColor: s.bg, color: s.color, border: `1px solid ${s.bord}`, borderRadius: 3, padding: '2px 8px', whiteSpace: 'nowrap' }}>
                   {s.label}
                 </span>
                 <span style={{ flex: 1 }} />
@@ -987,34 +1020,37 @@ function CaseComptee({ ligne, onBasculer }) {
   )
 }
 
-function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut, onBasculerComptee, onVoirDevis, onJoindreDevis }) {
+function LigneRow({ ligne, taux = 1.2, filter, onEdit, onDelete, onOpenFtm, onChangerStatut, onBasculerComptee, onVoirDevis, onJoindreDevis }) {
   const [hovered, setHovered] = useState(false)
   const grille = useGrille()
   if (filter !== 'all' && ligne.statut !== filter) return null
 
   const isRefuse = ligne.statut === 'refuse'
   const nonComptee = !isRefuse && ligne.comptee === false
-  const cat = ligne.categorie
+  const postes = detailLigne(ligne)
+  const net = Number(ligne.montant_ht ?? 0)
+  const couleurNet = isRefuse || nonComptee ? '#9C9591' : couleurSens(net)
   // Toucher le nom ouvre la même fenêtre que le crayon (la fiche pour une
   // FTM, consultable même en lecture seule)
   const ouvrir = ligne.ftm_id ? () => onOpenFtm(ligne.ftm_id) : onEdit ? () => onEdit(ligne) : null
 
+  const attenuation = isRefuse ? 0.65 : nonComptee ? 0.5 : 1
   return (
+    <div style={{ opacity: attenuation, borderTop: '0.5px solid rgba(0,0,0,0.07)' }}>
     <div
       data-ligne-id={ligne.id}
       style={{
         ...grille,
         padding: '6px 14px',
         backgroundColor: hovered ? '#FAFAFA' : '#FAFAF9',
-        opacity: isRefuse ? 0.65 : nonComptee ? 0.5 : 1,
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      {/* La désignation s'affiche en entier, sur plusieurs lignes s'il le faut,
-          et prend aussi la colonne Entreprise, vide pour une ligne */}
-      <div style={{ gridColumn: 'span 2', paddingLeft: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 3, minWidth: 0 }}>
+      {/* La désignation s'affiche en entier, sur plusieurs lignes s'il le faut */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, minWidth: 0 }}>
         <CaseComptee ligne={ligne} onBasculer={onBasculerComptee} />
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 3, minWidth: 0 }}>
         {ligne.ftm_id && (
           <button
             onClick={() => onOpenFtm(ligne.ftm_id)}
@@ -1063,7 +1099,6 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
             {ligne.intitule}
           </span>
         )}
-        <MenuStatut ligne={ligne} onChanger={onChangerStatut} />
         {nonComptee && (
           <span style={{ fontSize: 10, color: '#9C9591', fontStyle: 'italic', whiteSpace: 'nowrap', flexShrink: 0 }}>non compté</span>
         )}
@@ -1076,12 +1111,20 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
           </span>
         )}
         <BoutonDevis ligne={ligne} onVoir={onVoirDevis} onJoindre={onJoindreDevis} />
+        </div>
       </div>
-      {/* Un même devis peut remplir la plus-value et la moins-value de sa catégorie */}
-      <CasesPlusMoins pm={{ [cat]: partsLigne(ligne) }} gras attenue={nonComptee} barre={isRefuse} />
-      <div />
+      <div style={{ minWidth: 0, padding: '0 4px' }}><MenuStatut ligne={ligne} onChanger={onChangerStatut} /></div>
+      {/* Détaillé, le devis laisse ses montants à ses postes, dessous ; son
+          total est à droite. La colonne Total HT s'additionne ainsi de haut
+          en bas : marché, devis, sous-total. */}
+      <CasesPlusMoins pm={postes.length ? null : plusMoinsValues([ligne])} attenue={nonComptee} barre={isRefuse} />
+      <div style={{ minWidth: 0, textAlign: 'right', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', color: couleurNet, textDecoration: isRefuse ? 'line-through' : 'none' }}>
+        {net ? `${net > 0 ? '+' : ''}${euro(net)}` : '—'}
+      </div>
       <CasesPourcent vide />
-      <div />
+      <div style={{ minWidth: 0, textAlign: 'right', fontSize: 11, whiteSpace: 'nowrap', color: 'var(--jga-beige)' }}>
+        {net && ligneComptee(ligne) ? euro(net * taux) : null}
+      </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4, opacity: hovered ? 1 : 0, transition: 'opacity 0.1s', visibility: onDelete ? 'visible' : 'hidden' }}>
         {/* La ligne d'une FTM se modifie et se supprime par sa fiche : la
             toucher directement la désaccorderait de la fiche */}
@@ -1096,6 +1139,17 @@ function LigneRow({ ligne, filter, onEdit, onDelete, onOpenFtm, onChangerStatut,
           <Trash2 size={12} />
         </button>
       </div>
+    </div>
+    {postes.map((p, i) => (
+      <div key={i} style={{ ...grille, padding: '1px 14px 3px', backgroundColor: '#FAFAF9' }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, paddingLeft: 30, minWidth: 0, fontSize: 11.5, color: '#5E5854', lineHeight: 1.35 }}>
+          <span aria-hidden="true" style={{ color: '#B4ADA7', flexShrink: 0 }}>–</span>
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere', textDecoration: isRefuse ? 'line-through' : 'none' }}>{p.intitule}</span>
+        </div>
+        <div />
+        <CasesPlusMoins pm={plusMoinsValues([p])} taille={11.5} attenue={nonComptee} barre={isRefuse} />
+      </div>
+    ))}
     </div>
   )
 }
@@ -1112,7 +1166,7 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
             {lot.sansLot ? lot.nom : libelleNumeroLot(lot)}
           </span>
           {lot.lignes.length > 0 && (
-            <span style={{ fontSize: 11, fontWeight: 500, color: '#E8602C', whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: couleurSens(lot.total_supplements_ht), whiteSpace: 'nowrap' }}>
               {lot.total_supplements_ht > 0 ? '+' : ''}{euro(lot.total_supplements_ht)}
             </span>
           )}
@@ -1131,7 +1185,7 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
           {!lot.sansLot && onAdd && <BoutonAjouter onClick={() => onAdd(lot.id)} />}
         </div>
         {lot.lignes.map(ligne => (
-          <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onBasculerComptee={onBasculerComptee} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
+          <LigneRow key={ligne.id} ligne={ligne} taux={lot.taux_tva} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onBasculerComptee={onBasculerComptee} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
         ))}
       </div>
     )
@@ -1145,8 +1199,12 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
     <div data-lot-id={lot.id} style={{ marginBottom: 8, backgroundColor: 'white', borderRadius: 2, overflow: 'hidden', scrollMarginTop: 12 }}>
       {/* Ligne marché de base */}
       <Row bg="#FAFDF7">
-        <Cel bold clip>{libelleNumeroLot(lot)}</Cel>
-        <Cel muted clip>{lot.entreprise?.raison_sociale ?? '—'}</Cel>
+        {/* Lot et entreprise ensemble : l'entreprise passe à la ligne plutôt
+            que d'être coupée */}
+        <div style={{ gridColumn: 'span 2', minWidth: 0, fontSize: 12, color: '#1F1B17', lineHeight: 1.35 }}>
+          <span style={{ fontWeight: 600 }}>{libelleNumeroLot(lot)}</span>
+          {lot.entreprise?.raison_sociale && <span style={{ color: '#5E5854' }}> – {lot.entreprise.raison_sociale}</span>}
+        </div>
         <CasesPlusMoins />
         <Cel right bold>{euro(lot.marche_base_ht)}</Cel>
         <CasesPourcent base />
@@ -1179,7 +1237,7 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
 
       {/* Lignes supplémentaires */}
       {lot.lignes.map(ligne => (
-        <LigneRow key={ligne.id} ligne={ligne} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onBasculerComptee={onBasculerComptee} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
+        <LigneRow key={ligne.id} ligne={ligne} taux={lot.taux_tva} filter={filter} onEdit={onEdit} onDelete={onDelete} onOpenFtm={onOpenFtm} onChangerStatut={onChangerStatut} onBasculerComptee={onBasculerComptee} onVoirDevis={onVoirDevis} onJoindreDevis={onJoindreDevis} />
       ))}
 
       {/* Sous-total */}
@@ -1187,7 +1245,7 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
         <Row bg="rgba(42,138,78,0.12)" border>
           <Cel indent color="#2A8A4E" bold>Sous-total Lot {numeroLot(lot)}</Cel>
           <Cel />
-          <CasesPlusMoins pm={lot.plus_moins} gras />
+          <CasesPlusMoins pm={lot.plus_moins} total />
           <Cel right bold color="#2A8A4E">{euro(lot.total_lot_ht)}</Cel>
           <CasesPourcent pm={lot.plus_moins} marche={lot.marche_base_ht} marge={marge} gras />
           <Cel right muted>{euro(lot.total_lot_ttc)}</Cel>
@@ -1203,7 +1261,8 @@ function LotSection({ lot, marge, filter, onAdd, onEdit, onDelete, onOpenFtm, on
 
 const PETIT_LIBELLE = { fontSize: 10, fontWeight: 500, color: '#9C9591', letterSpacing: '0.06em', textTransform: 'uppercase', marginRight: 6 }
 
-function TotalsRow({ totaux, marge, regroupees, onBasculer }) {
+function TotalsRow({ totaux, lots, marge, regroupees, onBasculer }) {
+  const restes = libellesResteAFaire(resteAFaire(lots))
   const { marches_base_ht, total_general_ht, total_general_ttc } = totaux
   const { colonnes } = useContext(ColonnesTravaux)
   const grille = useGrille()
@@ -1222,8 +1281,10 @@ function TotalsRow({ totaux, marge, regroupees, onBasculer }) {
     }}>
       <div style={grille}>
         <div style={{ fontSize: 12, fontWeight: 500, color: '#1F1B17' }}>TOTAL GÉNÉRAL</div>
-        <div />
-        <CasesPlusMoins pm={totaux.plus_moins} gras />
+        <div title="Devis en attente, à valider ; devis validés dont l’avenant reste à signer" style={{ minWidth: 0, fontSize: 10.5, fontWeight: 600, color: '#92400E', textAlign: 'center', lineHeight: 1.25 }}>
+          {restes.map(t => <div key={t}>{t}</div>)}
+        </div>
+        <CasesPlusMoins pm={totaux.plus_moins} total taille={regroupees?.unique ? 13 : 12} />
         <div style={{ textAlign: 'right', fontSize: 14, fontWeight: 500, color: colorDelta(totaux.delta_pct, marge) }}>
           {euro(total_general_ht) ?? '—'}
         </div>
@@ -1233,6 +1294,26 @@ function TotalsRow({ totaux, marge, regroupees, onBasculer }) {
         </div>
         <div />
       </div>
+      {/* Colonne unique : le détail par catégorie, qui sert de légende */}
+      {regroupees?.unique ? (
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px 8px', marginTop: 7, paddingTop: 7, borderTop: '0.5px solid rgba(0,0,0,0.08)', fontSize: 12, whiteSpace: 'nowrap' }}>
+          {CATEGORIES_FINANCIER.map(cat => {
+            const { plus, moins } = totaux.plus_moins[cat]
+            return (
+              <span key={cat} style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8, padding: '3px 10px', borderRadius: 2, backgroundColor: CAT[cat].fond }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: CAT[cat].texte }}>{CAT[cat].label}</span>
+                {plus ? <b style={{ color: ROUGE_PLUS }}>{signe(plus)}</b> : null}
+                {moins ? <b style={{ color: VERT_MOINS }}>{signe(moins)}</b> : null}
+                {!plus && !moins && <span style={{ color: '#9C9591' }}>—</span>}
+              </span>
+            )
+          })}
+          <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 18, fontSize: 13 }}>
+            <span><span style={PETIT_LIBELLE}>Plus-values</span><b style={{ color: couleurSens(cumul.plus) }}>{signe(cumul.plus)}</b>{enPct(pcts.plus)}</span>
+            <span><span style={PETIT_LIBELLE}>Moins-values</span><b style={{ color: couleurSens(cumul.moins) }}>{signe(cumul.moins)}</b>{enPct(pcts.moins)}</span>
+          </span>
+        </div>
+      ) : (
       <div style={{ ...grille, marginTop: 7, paddingTop: 7, borderTop: '0.5px solid rgba(0,0,0,0.08)' }}>
         <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#5E5854', minWidth: 0 }}>
           <span>Travaux supplémentaires, toutes catégories</span>
@@ -1245,12 +1326,12 @@ function TotalsRow({ totaux, marge, regroupees, onBasculer }) {
             </button>
           )}
         </div>
-        <div style={{ gridColumn: `span ${colonnes.length}`, display: 'flex', justifyContent: 'flex-end', alignItems: 'baseline', gap: 18, fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', minWidth: 0 }}>
+        <div style={{ gridColumn: `span ${colonnes.length}`, display: 'flex', justifyContent: 'flex-end', alignItems: 'baseline', gap: 18, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', minWidth: 0 }}>
           {cumulRegroupe ? (
-            <span><span style={PETIT_LIBELLE}>Net</span><span style={{ color: cumul.net < 0 ? VERT_MV : cumul.net > 0 ? ROUILLE_PV : '#9C9591' }}>{signe(cumul.net)}</span>{enPct(pcts.net)}</span>
+            <span><span style={PETIT_LIBELLE}>Net</span><span style={{ color: cumul.net < 0 ? VERT_MOINS : cumul.net > 0 ? ROUGE_PLUS : '#9C9591' }}>{signe(cumul.net)}</span>{enPct(pcts.net)}</span>
           ) : <>
-            <span><span style={PETIT_LIBELLE}>Plus-values</span><span style={{ color: cumul.plus ? ROUILLE_PV : '#9C9591' }}>{signe(cumul.plus)}</span>{enPct(pcts.plus)}</span>
-            <span><span style={PETIT_LIBELLE}>Moins-values</span><span style={{ color: cumul.moins ? VERT_MV : '#9C9591' }}>{signe(cumul.moins)}</span>{enPct(pcts.moins)}</span>
+            <span><span style={PETIT_LIBELLE}>Plus-values</span><span style={{ color: cumul.plus ? ROUGE_PLUS : '#9C9591' }}>{signe(cumul.plus)}</span>{enPct(pcts.plus)}</span>
+            <span><span style={PETIT_LIBELLE}>Moins-values</span><span style={{ color: cumul.moins ? VERT_MOINS : '#9C9591' }}>{signe(cumul.moins)}</span>{enPct(pcts.moins)}</span>
           </>}
         </div>
         <div />
@@ -1258,6 +1339,7 @@ function TotalsRow({ totaux, marge, regroupees, onBasculer }) {
         <div />
         <div />
       </div>
+      )}
     </div>
   )
 }
@@ -1755,7 +1837,7 @@ export default function FinancierChantierModule({ lectureSeule = false, peutModi
         </div>
 
         {/* Totaux sticky */}
-        {lots.length > 0 && <TotalsRow totaux={totaux} marge={marge} regroupees={regroupees} onBasculer={basculerRegroupement} />}
+        {lots.length > 0 && <TotalsRow totaux={totaux} lots={lots} marge={marge} regroupees={regroupees} onBasculer={basculerRegroupement} />}
         </ColonnesTravaux.Provider>}
       </div>
 

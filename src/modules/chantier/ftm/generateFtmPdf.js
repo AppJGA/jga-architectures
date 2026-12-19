@@ -1,4 +1,5 @@
 import { echapperHtml as e } from '../../../shared/echapperHtml'
+import { detailLigne } from '../financier/detailDevisLogique'
 
 function fmtDate(d) {
   if (!d) return '___/___/______'
@@ -12,6 +13,13 @@ function fmtMontant(v) {
   const n = Number(v)
   const formatted = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(n))
   return `${n < 0 ? '−' : n > 0 ? '+' : ''}${formatted} € HT`
+}
+
+// Le détail des plus et moins-values, sous le montant des travaux
+function detailHtml(ftm) {
+  const postes = detailLigne({ detail: ftm.detail, categorie: null, montant_ht: ftm.montant_travaux_ht })
+  if (postes.length === 0) return ''
+  return `<ul class="sub">${postes.map(p => `<li>${e(p.intitule)} : ${fmtMontant(p.montant_ht)}</li>`).join('')}</ul>`
 }
 
 function cb(checked) {
@@ -113,7 +121,7 @@ function buildFtmHtml(ftm, affaire, { autoPrint = true } = {}) {
     <li>Incidence sur le délai : <strong>${incidenceDelai}</strong></li>
     <li>Incidence financière estimée :
       <ul class="sub">
-        <li>${Number(ftm.montant_travaux_ht) < 0 ? 'Moins-value' : 'Plus-value'} sur les travaux : <strong>${fmtMontant(ftm.montant_travaux_ht)}</strong></li>
+        <li>${Number(ftm.montant_travaux_ht) < 0 ? 'Moins-value' : 'Plus-value'} sur les travaux : <strong>${fmtMontant(ftm.montant_travaux_ht)}</strong>${detailHtml(ftm)}</li>
         <li>Honoraires MOE supplémentaires : <strong>${fmtMontant(ftm.montant_honoraires_ht)}</strong></li>
       </ul>
     </li>

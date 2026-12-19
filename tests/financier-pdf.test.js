@@ -186,11 +186,11 @@ describe('plus-values et moins-values', () => {
   const mixte = buildTableau(LOTS, [
     { id: 'm', lot_id: 'L2', categorie: 'aleas', statut: 'devis_valide', montant_ht: 1500, moins_value_ht: 500, ordre: 0, intitule: 'Devis mixte' },
   ], [], 1.2)
-  const html = (regroupees) => htmlSuiviFinancier({ ...BASE, tableau: mixte, onglets: { marches: true }, regroupees })
+  const html = (regroupees) => htmlSuiviFinancier({ ...BASE, tableau: mixte, onglets: { marches: true }, regroupees: { unique: false, ...regroupees } })
   // Titres « Net » des catégories (celui du %, regroupé par défaut, n'est pas compté)
   const entetesNet = (h) => (h.match(/<th class="c pm-debut">Net<\/th>/g) ?? []).length - 1
 
-  test('séparées par défaut : la plus-value et la moins-value du même devis', () => {
+  test('séparées : la plus-value et la moins-value du même devis', () => {
     const h = html()
     assert.equal(entetesNet(h), 0)
     assert.match(h, /\+2[\s  ]000,00/)
@@ -200,7 +200,7 @@ describe('plus-values et moins-values', () => {
   test('une catégorie regroupée : une colonne nette, comme à l’écran', () => {
     const h = html({ aleas: true })
     assert.equal(entetesNet(h), 1)
-    assert.match(h, /<th colspan="1" class="cat pm-debut">Aléas<\/th>/)
+    assert.match(h, /<th colspan="1" class="cat pm-debut f-aleas">Aléas<\/th>/)
     assert.match(h, /\+1[\s  ]500,00/)
   })
 
@@ -217,5 +217,57 @@ describe('plus-values et moins-values', () => {
     const net = html({ cumul: true })
     assert.match(net, /toutes catégories.*Net<\/span> <span class="pv">\+1[\s\u202f\u00a0]500,00/s)
     assert.doesNotMatch(net, /cumul-libelle">Plus-values/)
+  })
+})
+
+describe('présentation condensée (demande de l’agence, 2026-12-19)', () => {
+  const ligne = (id, champs) => ({ id, lot_id: 'L2', categorie: 'aleas', statut: 'en_attente', montant_ht: 0, ordre: 0, intitule: id, ...champs })
+  const t = buildTableau(LOTS, [
+    ligne('Devis <détaillé>', {
+      montant_ht: 3500, moins_value_ht: 1500, statut: 'devis_valide',
+      detail: [{ intitule: 'Béton & acier', montant_ht: 5000, categorie: null }, { intitule: 'Coffrage', montant_ht: -1500, categorie: 'demande_mo' }],
+    }),
+    ligne('Devis simple', { montant_ht: 2000, categorie: 'adaptation_moe', ordre: 1 }),
+  ], [], 1.2)
+  const html = (regroupees, options) => htmlSuiviFinancier({ ...BASE, tableau: t, onglets: { marches: true }, regroupees, options })
+
+  test('lot et entreprise ensemble, statut dans sa colonne, une colonne de travaux', () => {
+    const h = html()
+    assert.match(h, /<b>Lot 2 — Gros œuvre<\/b> <span class="entreprise">– Entreprise B<\/span>/)
+    assert.match(h, /<td class="c"><span class="statut s-devis_valide">Devis validé<\/span><\/td>/)
+    assert.match(h, /Travaux suppl\. HT/)
+    assert.doesNotMatch(h, /− Moins/)
+    assert.match(h, /1 à valider<br>1 à signer/)
+  })
+
+  test('chaque poste a sa ligne, son sens et la couleur de sa catégorie', () => {
+    const h = html()
+    assert.match(h, /– Béton &amp; acier<\/td><td><\/td>\s*<td class="m travaux pm-debut f-aleas">.*?aléa.*?<span class="pv">\+5[\s\u202f\u00a0]000,00/s)
+    assert.match(h, /– Coffrage<\/td><td><\/td>\s*<td class="m travaux pm-debut f-demande_mo">.*?MO.*?<span class="mv">-1[\s\u202f\u00a0]500,00/s)
+    assert.match(h, /total-devis"><span class="pv">\+3[\s\u202f\u00a0]500,00/)
+  })
+
+  test('sans le détail des devis, leurs montants restent sur leur ligne', () => {
+    const h = html({}, { detailDevis: false })
+    assert.doesNotMatch(h, /Coffrage/)
+    assert.match(h, /f-demande_mo">.*?-1[\s\u202f\u00a0]500,00/s)
+  })
+
+  test('la légende donne le total de chaque catégorie', () => {
+    assert.match(html(), /legende-cat f-aleas"><b>Aléa chantier<\/b>.*?\+5[\s\u202f\u00a0]000,00/s)
+    assert.doesNotMatch(html({ unique: false }), /class="legende-cat/)
+  })
+
+  // Une rangée plus large que les autres ajoute une colonne vide au tableau
+  test('toutes les rangées ont le même nombre de colonnes', () => {
+    for (const regroupees of [{}, { pct: false }, { unique: false }, { unique: false, aleas: true, pct: false }]) {
+      for (const ttc of [true, false]) {
+        const h = html(regroupees, { ttc })
+        const largeurs = [...h.matchAll(/<tr class="(?:base|ligne|poste|sous-total|cumul)[^"]*">(.*?)<\/tr>/gs)]
+          .map(([, r]) => [...r.matchAll(/<td([^>]*)>/g)].reduce((n, [, a]) => n + Number(/colspan="(\d+)"/.exec(a)?.[1] ?? 1), 0))
+        assert.ok(largeurs.length > 5)
+        assert.equal(new Set(largeurs).size, 1, JSON.stringify({ regroupees, ttc, largeurs }))
+      }
+    }
   })
 })

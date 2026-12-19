@@ -5,6 +5,7 @@ import { suiviSituations } from '../../modules/chantier/financier/situationsLogi
 import { avancementParLot } from '../../modules/chantier/comptes-rendus/avancementLogique'
 import { ecrireAvecReplis } from '../repliColonnes'
 import { BUCKET_DEVIS, cheminDevis, refusDevis, erreurSans088 } from '../../modules/chantier/financier/devisLogique'
+import { erreurSansDetail, MESSAGE_SANS_099 } from '../../modules/chantier/financier/detailDevisLogique'
 import { empilerSuppression, devisAEffacer, issueRetablissement } from '../../modules/chantier/financier/annulationLogique'
 
 const MESSAGE_SANS_088 = 'Pour joindre un devis, la base doit recevoir la migration 088.'
@@ -30,7 +31,12 @@ const sans092 = (ligne) => {
   return copie
 }
 const MESSAGE_SANS_092 = 'Pour saisir une plus-value et une moins-value sur la même ligne, la base doit recevoir la migration 092.'
-const messageLigne = (error) => (error && erreur092(error) ? { ...error, message: MESSAGE_SANS_092 } : error)
+const messageLigne = (error) => {
+  if (erreur092(error)) return { ...error, message: MESSAGE_SANS_092 }
+  // Un détail ne se retire pas en silence : il a été saisi à la main
+  if (erreurSansDetail(error)) return { ...error, message: MESSAGE_SANS_099 }
+  return error
+}
 
 // Une table de la 086 lue sans faire échouer le reste
 async function lireOptionnelle(requete) {

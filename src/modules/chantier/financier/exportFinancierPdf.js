@@ -18,7 +18,9 @@ import { numeroLot, libelleNumeroLot } from '../../../shared/lots/numeroLot'
 import { nettoyerHtml, estVide } from '../../../shared/planning/export/texteRiche'
 import { MARGE_PAGE_MM, STYLE_APERCU } from '../../../shared/planning/export/miseEnPageExport'
 import { libelleGarantie, libelleTva, libelleSituation, formatPourcent } from './situationsLogique'
-import { ligneComptee, partsLigne, CATEGORIES_FINANCIER, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from './tableauLogique'
+import { ligneComptee, plusMoinsValues, CATEGORIES_FINANCIER, colonnesTravaux, montantsCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins, resteAFaire, libellesResteAFaire } from './tableauLogique'
+import { CATEGORIES, STATUTS, ROUGE_PLUS, VERT_MOINS } from './categoriesFinancier'
+import { detailLigne } from './detailDevisLogique'
 
 export const ONGLETS_PDF = [
   { id: 'marches', libelle: 'Marchés et travaux supplémentaires' },
@@ -31,6 +33,7 @@ export const OPTIONS_PDF = [
   { id: 'chiffresCles', libelle: 'Chiffres clés en tête', aide: 'Marchés, aléas, adaptations, demandes du maître d’ouvrage, total' },
   { id: 'ttc', libelle: 'Montants TTC', aide: 'Sous chaque montant HT, au taux du lot' },
   { id: 'detailLignes', libelle: 'Détail des travaux supplémentaires', aide: 'Sinon, une ligne par lot' },
+  { id: 'detailDevis', libelle: 'Détail de chaque devis', aide: 'Les plus et moins-values saisies poste par poste, sous leur devis' },
   { id: 'refuses', libelle: 'Travaux refusés ou non comptés', aide: 'Refusés barrés, non comptés en gris ; hors des totaux' },
   { id: 'references', libelle: 'Devis, avenants et commentaires' },
   { id: 'sousTraitants', libelle: 'Sous-traitants' },
@@ -41,9 +44,6 @@ export const OPTIONS_PDF = [
 
 export const OPTIONS_DEFAUT = Object.fromEntries(OPTIONS_PDF.map(o => [o.id, true]))
 
-const CATEGORIES = { aleas: 'Aléa chantier', adaptation_moe: 'Adapt./Err. MOE', demande_mo: 'Demande MO' }
-const ENTETES_CAT = { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }
-const STATUTS = { avenant_signe: 'Avenant signé', devis_valide: 'Devis validé', en_attente: 'En attente', refuse: 'Refusé' }
 const VERT = '#2A8A4E'
 
 // Symbole de la préfecture (dessin de lucide « landmark »), le même qu'à l'écran
@@ -60,6 +60,8 @@ function pourcentMarge(v, marge) {
 const e = echapperHtml
 const euro = (v) => (v === null || v === undefined || v === 0 ? '—' : e(formatEurosCentimes(v) ?? '—'))
 const euroSigne = (v) => (v ? `${v > 0 ? '+' : ''}${e(formatEurosCentimes(v))}` : '—')
+/** Plus-value en rouge gras, moins-value en vert gras. */
+const montantColore = (v) => (v ? `<span class="${v > 0 ? 'pv' : 'mv'}">${euroSigne(v)}</span>` : '—')
 
 function dateFr(iso) {
   if (!iso) return ''
@@ -89,10 +91,10 @@ function chiffresCles(totaux, affaire) {
     `<div class="carte ${classe}"><div class="carte-libelle">${libelle}</div><div class="carte-valeur">${valeur}</div>${sous ? `<div class="carte-sous">${sous}</div>` : ''}</div>`
   return `<div class="cartes">
     ${carte('Marchés de base', `${euro(totaux.marches_base_ht)} HT`)}
-    ${carte('Aléas chantier', totaux.total_aleas_ht ? `${euroSigne(totaux.total_aleas_ht)} HT` : '—',
-      totaux.marches_base_ht > 0 ? `${e(formatPourcent(totaux.alea_budget_pct))} / ${e(String(seuil))} % contractuels` : '', alerte ? 'alerte' : '')}
-    ${carte('Adapt. / Err. MOE', totaux.total_adaptation_ht ? `${euroSigne(totaux.total_adaptation_ht)} HT` : '—')}
-    ${carte('Demandes MO', totaux.total_mo_ht ? `${euroSigne(totaux.total_mo_ht)} HT` : '—')}
+    ${carte('Aléas chantier', totaux.total_aleas_ht ? `${montantColore(totaux.total_aleas_ht)} HT` : '—',
+      totaux.marches_base_ht > 0 ? `${e(formatPourcent(totaux.alea_budget_pct))} / ${e(String(seuil))} % contractuels` : '', alerte ? 'alerte' : 'f-aleas')}
+    ${carte('Adapt. / Err. MOE', totaux.total_adaptation_ht ? `${montantColore(totaux.total_adaptation_ht)} HT` : '—', '', 'f-adaptation_moe')}
+    ${carte('Demandes MO', totaux.total_mo_ht ? `${montantColore(totaux.total_mo_ht)} HT` : '—', '', 'f-demande_mo')}
     ${carte('Total chantier', `${euro(totaux.total_general_ht)} HT`,
       [`${euro(totaux.total_general_ttc)} TTC`, totaux.marches_base_ht > 0 ? pourcentMarge(totaux.delta_pct, margeAdmissible(affaire)) : ''].filter(Boolean).join(' · '))}
   </div>`
@@ -124,27 +126,42 @@ function sousTraitantsHtml(lot, nbCol) {
   }).join('')
 }
 
-// Les cases des travaux supplémentaires, comme à l'écran : plus-values puis
-// moins-values de chaque catégorie, ou le net d'une catégorie regroupée.
-// Sans `pm`, des tirets.
-function casesPlusMoins(colonnes, pm, muet = false) {
-  return colonnes.map(({ cat, sens }) => {
-    const v = valeurCase(pm, cat, sens)
-    return `<td class="m${sens !== 'moins' ? ' pm-debut' : ''}${muet || !v ? ' muet' : ''}">${v ? euroSigne(v) : (muet ? '—' : '')}</td>`
+// Les cases des travaux supplémentaires, comme à l'écran : la colonne unique
+// ou les colonnes de chaque catégorie. Le fond dit la catégorie, le texte le
+// sens ; dans la colonne unique, une mention l'écrit aussi (impression en
+// noir et blanc). `muet` : devis refusé ou non compté, sans couleur.
+function casesPlusMoins(colonnes, pm, { total = false, muet = false } = {}) {
+  return colonnes.map((colonne) => {
+    const montants = montantsCase(pm, colonne, { total })
+    const unique = colonne.sens === 'unique'
+    const fond = !total && !muet && montants.length ? ` f-${montants[0].cat}` : ''
+    const contenu = montants.map(({ cat, v }) => {
+      const mention = unique && cat ? `<span class="mention">${e(CATEGORIES[cat].court)}</span>` : ''
+      // Deux catégories dans la même case : chaque montant garde son fond
+      const classe = montants.length > 1 && !total && !muet ? ` f-${cat}` : ''
+      return `<span class="montant${classe}">${mention}${muet ? euroSigne(v) : montantColore(v)}</span>`
+    }).join('')
+    return `<td class="m travaux${colonne.sens !== 'moins' ? ' pm-debut' : ''}${fond}">${contenu}</td>`
   }).join('')
 }
 
-// Travaux supplémentaires toutes catégories, sous le total : plus-values et
-// moins-values séparées, ou leur net, comme à l'écran
-function ligneCumul(totaux, regroupees, nbColonnesTravaux, nbApres) {
+// Sous le total : en colonne unique, le détail par catégorie — il sert de
+// légende — puis le cumul ; sinon le cumul seul, séparé ou net
+function ligneCumul(totaux, regroupees, nbCol, nbColonnesTravaux, nbApres) {
   const cumul = cumulPlusMoins(totaux.plus_moins)
   const pcts = pourcentsPlusMoins(totaux.plus_moins, totaux.marches_base_ht)
   const enPct = (v) => (totaux.marches_base_ht > 0 && v ? ` <span class="pct-cumul">(${signePct(v)})</span>` : '')
-  const montant = (libelle, v, p, classe) => `<span class="cumul-bloc"><span class="cumul-libelle">${libelle}</span> <span class="${v ? classe : 'muet'}">${euroSigne(v)}</span>${enPct(p)}</span>`
-  const contenu = regroupees.cumul
-    ? montant('Net', cumul.net, pcts.net, cumul.net < 0 ? 'mv' : 'pv')
-    : montant('Plus-values', cumul.plus, pcts.plus, 'pv') + montant('Moins-values', cumul.moins, pcts.moins, 'mv')
-  return `<tr class="cumul"><td colspan="2">Travaux supplémentaires, toutes catégories</td><td colspan="${nbColonnesTravaux}" class="m">${contenu}</td>${'<td></td>'.repeat(nbApres)}</tr>`
+  const montant = (libelle, v, p) => `<span class="cumul-bloc"><span class="cumul-libelle">${libelle}</span> ${montantColore(v)}${enPct(p)}</span>`
+  const separes = montant('Plus-values', cumul.plus, pcts.plus) + montant('Moins-values', cumul.moins, pcts.moins)
+  if (regroupees.unique) {
+    const categories = CATEGORIES_FINANCIER.map(cat => {
+      const { plus, moins } = totaux.plus_moins[cat]
+      const montants = [plus, moins].filter(Boolean).map(montantColore).join(' ') || '—'
+      return `<span class="legende-cat f-${cat}"><b>${e(CATEGORIES[cat].label)}</b> <span class="mention">(${e(CATEGORIES[cat].court)})</span> ${montants}</span>`
+    }).join('')
+    return `<tr class="cumul"><td colspan="${nbCol}"><div class="legende">${categories}<span class="legende-fin">${separes}</span></div></td></tr>`
+  }
+  return `<tr class="cumul"><td colspan="2">Travaux supplémentaires, toutes catégories</td><td colspan="${nbColonnesTravaux}" class="m">${regroupees.cumul ? montant('Net', cumul.net, pcts.net) : separes}</td>${'<td></td>'.repeat(nbApres)}</tr>`
 }
 
 function blocMarches(tableau, affaire, options, regroupees) {
@@ -153,7 +170,8 @@ function blocMarches(tableau, affaire, options, regroupees) {
   // Le % : une colonne (net) ou deux (plus-values, moins-values), comme à l'écran
   const pctSepare = !regroupees.pct
   const nbPct = pctSepare ? 2 : 1
-  const nbCol = 4 + colonnes.length + nbPct + (options.ttc ? 1 : 0)
+  // Lot et désignation, statut, travaux, total HT, %, total TTC
+  const nbCol = 3 + colonnes.length + nbPct + (options.ttc ? 1 : 0)
   const marge = margeAdmissible(affaire)
   const pctVides = '<td></td>'.repeat(nbPct)
   const casesPct = (pm, marche) => {
@@ -166,32 +184,43 @@ function blocMarches(tableau, affaire, options, regroupees) {
       ? lot.lignes.filter(l => options.refuses || ligneComptee(l))
       : []
     const nom = lot.sansLot ? e(lot.nom) : e(libelleNumeroLot(lot))
+    const entreprise = lot.entreprise?.raison_sociale ? ` <span class="entreprise">– ${e(lot.entreprise.raison_sociale)}</span>` : ''
     // Une ligne décochée (devis non retenu) reste lisible, en gris, sans être barrée
     const classeLigne = (l) => (l.statut === 'refuse' ? ' refuse' : !ligneComptee(l) ? ' non-comptee' : '')
-    const detail = lignes.map(l => `<tr class="ligne${classeLigne(l)}">
-      <td class="des">${e(l.intitule ?? '')} <span class="statut s-${e(l.statut)}">${e(STATUTS[l.statut] ?? '')}</span> <span class="cat">${e(CATEGORIES[l.categorie] ?? '')}</span>${l.statut !== 'refuse' && !ligneComptee(l) ? ' <span class="cat">non compté</span>' : ''}${referenceLigne(l, options)}</td>
-      <td></td>
-      ${casesPlusMoins(colonnes, { [l.categorie]: partsLigne(l) })}
+    const ligneDevis = (l) => {
+      const muet = !ligneComptee(l)
+      const postes = options.detailDevis ? detailLigne(l) : []
+      const net = Number(l.montant_ht ?? 0)
+      const statut = STATUTS[l.statut] ? `<span class="statut s-${e(l.statut)}">${e(STATUTS[l.statut].label)}</span>` : ''
+      // Le total du devis à droite : marché, devis et sous-total s'additionnent
+      // de haut en bas. Détaillé, ses montants sont ceux de ses postes.
+      return `<tr class="ligne${classeLigne(l)}">
+      <td class="des">${e(l.intitule ?? '')}${l.statut !== 'refuse' && muet ? ' <span class="non-compte">non compté</span>' : ''}${referenceLigne(l, options)}</td>
+      <td class="c">${statut}</td>
+      ${casesPlusMoins(colonnes, postes.length ? null : plusMoinsValues([l]), { muet })}
+      <td class="m total-devis">${muet ? euroSigne(net) : montantColore(net)}</td>${pctVides}${options.ttc ? `<td class="m muet">${net && !muet ? euro(net * lot.taux_tva) : ''}</td>` : ''}
+    </tr>${postes.map(p => `<tr class="poste${classeLigne(l)}">
+      <td class="des">– ${e(p.intitule)}</td><td></td>
+      ${casesPlusMoins(colonnes, plusMoinsValues([p]), { muet })}
       <td></td>${pctVides}${options.ttc ? '<td></td>' : ''}
-    </tr>`).join('')
+    </tr>`).join('')}`
+    }
 
     const base = lot.marche_base_ht
       ? `<tr class="base">
-        <td class="des"><b>${nom}</b></td>
-        <td>${e(lot.entreprise?.raison_sociale ?? '—')}</td>
-        ${casesPlusMoins(colonnes, null, true)}
+        <td class="des" colspan="2"><b>${nom}</b>${entreprise}</td>
+        ${casesPlusMoins(colonnes, null)}
         <td class="m"><b>${euro(lot.marche_base_ht)}</b></td>
         <td class="m muet" colspan="${nbPct}">base</td>
         ${options.ttc ? `<td class="m muet">${euro(lot.marche_base_ttc)}${lot.taux_tva_propre != null ? `<span class="ttc">TVA ${e(libelleTva(lot.taux_tva))}</span>` : ''}</td>` : ''}
       </tr>`
-      : `<tr class="base vide"><td class="des" colspan="${nbCol}"><i>${nom}</i> — ${lot.sansLot ? 'à rattacher à un lot' : 'marché non renseigné'}</td></tr>`
+      : `<tr class="base vide"><td class="des" colspan="${nbCol}"><i>${nom}</i>${entreprise} — ${lot.sansLot ? 'à rattacher à un lot' : 'marché non renseigné'}</td></tr>`
 
     // Sous-total : dès qu'il y a des travaux supplémentaires, détaillés ou non
     const sousTotal = lot.lignes.some(ligneComptee)
       ? `<tr class="sous-total">
-        <td class="des">${options.detailLignes ? `Sous-total ${lot.sansLot ? '' : `lot ${e(numeroLot(lot))}`}` : `Avec travaux supplémentaires`}</td>
-        <td></td>
-        ${casesPlusMoins(colonnes, lot.plus_moins)}
+        <td class="des" colspan="2">${options.detailLignes ? `Sous-total ${lot.sansLot ? '' : `lot ${e(numeroLot(lot))}`}` : `Avec travaux supplémentaires`}</td>
+        ${casesPlusMoins(colonnes, lot.plus_moins, { total: regroupees.unique })}
         <td class="m"><b>${euro(lot.total_lot_ht)}</b></td>
         ${casesPct(lot.plus_moins, lot.marche_base_ht)}
         ${options.ttc ? `<td class="m muet">${euro(lot.total_lot_ttc)}</td>` : ''}
@@ -202,32 +231,43 @@ function blocMarches(tableau, affaire, options, regroupees) {
       ? `<tr class="prefecture"><td colspan="${nbCol}">${SYMBOLE_PREFECTURE}<b>${e(MENTION_PREFECTURE)}</b> — plus-values à ${signePct(lot.delta_pct)} du marché, pour ${e(libelleMarge(marge))} admis</td></tr>`
       : ''
 
-    return `<tbody class="lot">${base}${options.sousTraitants ? sousTraitantsHtml(lot, nbCol) : ''}${detail}${sousTotal}${prefecture}</tbody>`
+    return `<tbody class="lot">${base}${options.sousTraitants ? sousTraitantsHtml(lot, nbCol) : ''}${lignes.map(ligneDevis).join('')}${sousTotal}${prefecture}</tbody>`
   }
+
+  // Largeurs en proportion, comme à l'écran : laissée prendre tout le reste,
+  // la désignation éloignait le devis de son statut et de son montant
+  const poids = [4.2, 1.1, ...colonnes.map(c => ({ unique: 1.6, net: 1.1 })[c.sens] ?? 1), 1.3, ...Array(nbPct).fill(0.75), ...(options.ttc ? [1.3] : [])]
+  const sommePoids = poids.reduce((a, b) => a + b, 0)
+  const colgroup = poids.map(p => `<col style="width:${((p / sommePoids) * 100).toFixed(2)}%">`).join('')
+  const titres = regroupees.unique
+    ? '<th rowspan="2" class="m pm-debut">Travaux suppl. HT</th>'
+    : CATEGORIES_FINANCIER.map(cat => `<th colspan="${regroupees[cat] ? 1 : 2}" class="cat pm-debut f-${cat}">${e(CATEGORIES[cat].entete)}</th>`).join('')
+  const sousTitres = regroupees.unique ? '' : colonnes.map(({ sens }) => (sens === 'plus' ? '<th class="m pm-debut">+ Plus</th>' : sens === 'moins' ? '<th class="m">− Moins</th>' : '<th class="c pm-debut">Net</th>')).join('')
+  const restes = libellesResteAFaire(resteAFaire(lots))
 
   return `<section class="bloc">
   <h2>Marchés et travaux supplémentaires</h2>
   ${options.chiffresCles ? chiffresCles(totaux, affaire) : ''}
   <table>
-    <colgroup><col class="c-des"><col class="c-ent"><col span="${nbCol - 2}"></colgroup>
+    <colgroup>${colgroup}</colgroup>
     <thead><tr>
-      <th rowspan="2">Lot / Désignation</th><th rowspan="2">Entreprise</th>
-      ${CATEGORIES_FINANCIER.map(cat => `<th colspan="${regroupees?.[cat] ? 1 : 2}" class="cat pm-debut">${e(ENTETES_CAT[cat])}</th>`).join('')}
+      <th rowspan="2">Lot – Entreprise / Désignation</th><th rowspan="2" class="c">Statut</th>
+      ${titres}
       <th rowspan="2" class="m">Total HT</th><th colspan="${nbPct}" class="cat pm-debut">%</th>${options.ttc ? '<th rowspan="2" class="m">Total TTC</th>' : ''}
     </tr><tr>
-      ${colonnes.map(({ sens }) => (sens === 'plus' ? '<th class="m pm-debut">+ Plus</th>' : sens === 'moins' ? '<th class="m">− Moins</th>' : '<th class="c pm-debut">Net</th>')).join('')}
+      ${sousTitres}
       ${pctSepare ? '<th class="m pm-debut">+ Plus</th><th class="m">− Moins</th>' : '<th class="c pm-debut">Net</th>'}
     </tr></thead>
     ${lots.length ? lots.map(lignesLot).join('') : `<tbody><tr><td colspan="${nbCol}" class="vide">Aucun lot</td></tr></tbody>`}
     <tfoot><tr>
-      <td>TOTAL GÉNÉRAL</td><td></td>
-      ${casesPlusMoins(colonnes, totaux.plus_moins)}
+      <td>TOTAL GÉNÉRAL</td><td class="c restes">${restes.map(e).join('<br>')}</td>
+      ${casesPlusMoins(colonnes, totaux.plus_moins, { total: regroupees.unique })}
       <td class="m">${euro(totaux.total_general_ht)}</td>
       ${casesPct(totaux.plus_moins, totaux.marches_base_ht)}
       ${options.ttc ? `<td class="m">${euro(totaux.total_general_ttc)}</td>` : ''}
-    </tr>${ligneCumul(totaux, regroupees, colonnes.length, nbPct + 1 + (options.ttc ? 1 : 0))}</tfoot>
+    </tr>${ligneCumul(totaux, regroupees, nbCol, colonnes.length, nbPct + 1 + (options.ttc ? 1 : 0))}</tfoot>
   </table>
-  ${marge != null ? `<p class="note">Marge admissible des plus-values : ${e(libelleMarge(marge))} du marché de chaque lot.</p>` : ''}
+  <p class="note"><span class="pv">En rouge</span> : plus-value · <span class="mv">en vert</span> : moins-value · le fond de la case indique la catégorie.${marge != null ? ` Marge admissible des plus-values : ${e(libelleMarge(marge))} du marché de chaque lot.` : ''}</p>
 </section>`
 }
 
@@ -436,12 +476,21 @@ const STYLE = `
   .c { text-align: center; white-space: nowrap; }
   .muet { color: #9C9591; }
   .ttc { display: block; font-size: 6.5pt; color: #9C9591; font-weight: normal; text-transform: none; letter-spacing: 0; }
-  .c-des { width: 28%; }
-  .c-ent { width: 12%; }
+${CATEGORIES_FINANCIER.map(c => `  .f-${c} { background: ${CATEGORIES[c].fond}; }`).join('\n')}
+  .montant { display: flex; align-items: baseline; justify-content: flex-end; gap: 2mm; }
+  td.travaux .montant[class*=" f-"] { margin: 0 -1.5mm; padding: 0.3mm 1.5mm; }
+  .mention { font-size: 6pt; color: #5E5854; font-weight: normal; }
+  .montant .mention { margin-right: auto; }
+  .entreprise { color: #5E5854; }
+  .non-compte { font-size: 6pt; color: #9C9591; font-style: italic; }
+  .legende { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1.5mm 3mm; white-space: nowrap; }
+  .legende-cat { padding: 0.8mm 2mm; color: #1F1B17; }
+  .legende-fin { margin-left: auto; }
+  .restes { font-size: 6.5pt; color: #92400E; }
   th.cat { text-align: center; border-bottom: 0.5px solid #9C9591; padding-bottom: 0.8mm; }
   thead tr + tr th { padding-top: 1.8mm; }
-  .pv { color: #B8412C; }
-  .mv { color: #2A8A4E; }
+  .pv { color: ${ROUGE_PLUS}; font-weight: bold; }
+  .mv { color: ${VERT_MOINS}; font-weight: bold; }
   tfoot tr.cumul td { border-top: 0.5px solid #CFCAC4; background: white; font-weight: normal; font-size: 7.5pt; color: #5E5854; }
   tr.cumul .cumul-bloc { margin-left: 5mm; font-weight: bold; }
   tr.cumul .cumul-libelle { font-size: 6.5pt; font-weight: bold; color: #9C9591; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -451,19 +500,21 @@ const STYLE = `
   tr.base td { background: #FAFDF7; border-top: 0.5px solid #CFCAC4; }
   tr.base.vide td { color: #9C9591; }
   tr.st td { font-size: 7pt; color: #5E5854; padding-left: 5mm; background: #FAFDF7; }
-  tr.ligne td { font-size: 7.5pt; }
+  tr.ligne td, tr.poste td { font-size: 7.5pt; }
+  tr.ligne td { border-top: 0.5px solid #CFCAC4; }
+  tr.poste td { border-bottom: none; padding-top: 0.5mm; padding-bottom: 0.5mm; }
+  tr.poste td.des { padding-left: 10mm; color: #5E5854; }
   tr.ligne td.des { padding-left: 5mm; }
   tr.refuse td { color: #9C9591; text-decoration: line-through; }
   tr.non-comptee td { color: #9C9591; }
-  tr.sous-total td { background: rgba(42,138,78,0.10); color: ${VERT}; font-weight: bold; }
+  tr.non-comptee .statut { opacity: 0.45; }
+  tr.sous-total td:not([class*=" f-"]) { background: rgba(42,138,78,0.10); }
+  tr.sous-total td { color: ${VERT}; font-weight: bold; }
   tr.sous-total td.des { padding-left: 5mm; }
-  tfoot td { font-weight: bold; border-top: 1.5px solid #1F1B17; border-bottom: none; background: #F4F9F5; }
-  .statut { display: inline-block; font-size: 6pt; padding: 0 1.2mm; border-radius: 1mm; white-space: nowrap; text-decoration: none; }
-  .s-avenant_signe { background: rgba(42,138,78,0.12); color: ${VERT}; }
-  .s-devis_valide { background: rgba(232,96,44,0.10); color: #993C1D; }
-  .s-en_attente { background: #FEF3C7; color: #92400E; }
-  .s-refuse { background: #F1EFE8; color: #9C9591; }
-  .cat { font-size: 6pt; color: #9C9591; white-space: nowrap; }
+  tfoot td { font-weight: bold; border-top: 1.5px solid #1F1B17; border-bottom: none; }
+  tfoot td:not([class*=" f-"]) { background: #F4F9F5; }
+  .statut { display: inline-block; width: 100%; font-size: 6.5pt; font-weight: bold; padding: 0.3mm 1mm; border-radius: 1mm; white-space: nowrap; text-decoration: none; }
+${Object.entries(STATUTS).map(([id, s]) => `  .s-${id} { background: ${s.bg}; color: ${s.color}; border: 0.5px solid ${s.bord}; }`).join('\n')}
   .ref { display: block; font-size: 6.5pt; color: #5E5854; }
   .commentaire { font-size: 6.5pt; color: #5E5854; font-style: italic; }
   .retenue { color: #92400E; }

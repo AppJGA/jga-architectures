@@ -6,6 +6,9 @@
 // toute la fiche (« violates check constraint »). C'est ici que la chaîne vide
 // redevient « rien ».
 
+import { lireSaisieDetail } from '../financier/detailDevisLogique'
+import { categorieDeFtm } from './ligneFinanciereLogique'
+
 const ouRien = (v) => (v === '' || v === undefined ? null : v)
 const nombre = (v) => (v === '' || v === null || v === undefined ? null : Number(v))
 
@@ -26,13 +29,23 @@ export function sensMontant(valeur) {
 export function erreurFtm(form) {
   // Une fiche pèse toujours sur un lot du suivi financier
   if (!form?.lot_id) return 'Choisissez le lot concerné : la fiche s’inscrit dans le suivi financier de ce lot.'
+  if (form.postes?.length) return lireSaisieDetail(form.postes, categorieDeFtm(form.origine)).erreur
   return null
+}
+
+// Détaillé (migration 099), le montant des travaux est le total des postes.
+// La colonne n'est envoyée que s'il y a un détail, ou pour en effacer un :
+// sans la migration, une fiche non détaillée s'enregistre comme avant.
+function champsDetail(postes, avaitDetail, origine) {
+  if (!postes?.length) return avaitDetail ? { detail: null } : {}
+  const { detail, totaux } = lireSaisieDetail(postes, categorieDeFtm(origine))
+  return { detail, montant_travaux_ht: totaux.net }
 }
 
 /** Ligne prête pour la table `ftm`, à partir de l'état du formulaire. */
 export function payloadFtm(form) {
-  // `sens_montant` n'existe qu'à l'écran : envoyé, la base refuserait la fiche
-  const { sens_montant, ...champs } = form
+  // Ces trois-là n'existent qu'à l'écran : envoyés, la base refuserait la fiche
+  const { sens_montant, postes, avaitDetail, ...champs } = form
   return {
     ...champs,
     origine: form.origine || 'mo',
@@ -49,5 +62,6 @@ export function payloadFtm(form) {
     date_decision: form.date_decision || null,
     date_emission: form.date_emission || null,
     reference_chantier: form.reference_chantier || null,
+    ...champsDetail(postes, avaitDetail, form.origine),
   }
 }

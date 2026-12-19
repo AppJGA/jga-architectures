@@ -9,12 +9,14 @@ import { lireTextesExport, ecrireTextesExport } from '../../../shared/planning/e
 import {
   ONGLETS_PDF, OPTIONS_PDF, OPTIONS_DEFAUT, ongletsRetenus, htmlApercuFinancier, imprimerSuiviFinancier,
 } from './exportFinancierPdf'
-import { CATEGORIES_FINANCIER } from './tableauLogique'
+import { CATEGORIES, CATEGORIES_FINANCIER } from './categoriesFinancier'
 
-// Ce qui se regroupe ou se sépare : les trois catégories, la rangée « toutes
-// catégories » sous le total, et le %
+// Ce qui se regroupe ou se sépare : les trois catégories ensemble, chacune, la
+// rangée « toutes catégories » sous le total, et le %. Dans une colonne
+// unique, les réglages par catégorie n'ont plus d'objet.
 const REGLAGES_COLONNES = [
-  ...CATEGORIES_FINANCIER.map(cle => ({ cle, libelle: { aleas: 'Aléas', adaptation_moe: 'Adapt. MOE', demande_mo: 'Dem. MO' }[cle] })),
+  { cle: 'unique', libelle: 'Les trois catégories', choix: ['Séparées', 'Une seule colonne'] },
+  ...CATEGORIES_FINANCIER.map(cle => ({ cle, libelle: CATEGORIES[cle].entete })),
   { cle: 'cumul', libelle: 'Toutes catégories (sous le total)' },
   { cle: 'pct', libelle: '% du marché' },
 ]
@@ -266,7 +268,7 @@ export function ExportFinancierModal({ open, onClose, affaire, tableau, suivi, s
                 {OPTIONS_PDF.map(o => (
                   <Coche key={o.id} libelle={o.libelle} aide={o.aide}
                     coche={!!options[o.id]}
-                    desactive={o.id === 'refuses' && !options.detailLignes}
+                    desactive={['refuses', 'detailDevis'].includes(o.id) && !options.detailLignes}
                     onChange={(v) => modifier({ options: { ...options, [o.id]: v } })} />
                 ))}
               </div>
@@ -278,12 +280,12 @@ export function ExportFinancierModal({ open, onClose, affaire, tableau, suivi, s
               <div>
                 <label style={LABEL}>Plus-values et moins-values</label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {REGLAGES_COLONNES.map(({ cle, libelle }) => (
+                  {REGLAGES_COLONNES.filter(({ cle }) => !regroupees.unique || ['unique', 'pct'].includes(cle)).map(({ cle, libelle, choix }) => (
                     <div key={cle} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#374151' }}>
                       <span style={{ flex: 1 }}>{libelle}</span>
                       <div style={{ width: 210, flexShrink: 0 }}>
                         <Bascule valeur={!!regroupees[cle]} onChange={(v) => { if (v !== !!regroupees[cle]) onBasculerRegroupement(cle) }}
-                          options={[{ valeur: false, label: '+ et − séparés' }, { valeur: true, label: cle === 'cumul' ? 'Un montant' : 'Une colonne' }]} />
+                          options={[{ valeur: false, label: choix?.[0] ?? '+ et − séparés' }, { valeur: true, label: choix?.[1] ?? (cle === 'cumul' ? 'Un montant' : 'Une colonne') }]} />
                       </div>
                     </div>
                   ))}

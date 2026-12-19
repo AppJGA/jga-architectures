@@ -1,12 +1,16 @@
 import { useState, useEffect } from 'react'
 import { payloadFtm, erreurFtm, sensMontant } from './payloadFtm'
-import { X } from 'lucide-react'
+import { categorieDeFtm } from './ligneFinanciereLogique'
+import { DetailDevis } from '../financier/DetailDevis'
+import { CATEGORIES, ROUGE_PLUS, VERT_MOINS } from '../financier/categoriesFinancier'
+import { saisieDepuisDetail, postesDepuisMontants, lireSaisieDetail } from '../financier/detailDevisLogique'
+import { ListPlus, X } from 'lucide-react'
 import { libelleNumeroLot } from '../../../shared/lots/numeroLot'
 
 const ORIGINE_OPTIONS = [
-  { value: 'mo', label: 'Demande MO', emoji: '👤', color: '#1B3A5C' },
-  { value: 'moe', label: 'Adaptation MOE', emoji: '📐', color: '#E8602C' },
-  { value: 'aleas', label: 'Aléas', emoji: '⚡', color: '#2A8A4E' },
+  { value: 'mo', label: 'Demande MO', emoji: '👤', color: CATEGORIES.demande_mo.texte },
+  { value: 'moe', label: 'Adaptation MOE', emoji: '📐', color: CATEGORIES.adaptation_moe.texte },
+  { value: 'aleas', label: 'Aléas', emoji: '⚡', color: CATEGORIES.aleas.texte },
 ]
 
 const TYPE_DEMANDE_OPTIONS = [
@@ -44,6 +48,8 @@ function emptyForm() {
     incidence_delai_unite: 'jours',
     montant_travaux_ht: '',
     sens_montant: 'plus',
+    postes: [],
+    avaitDetail: false,
     montant_honoraires_ht: '',
     decision: 'en_attente',
     date_decision: '',
@@ -129,6 +135,9 @@ export function FtmFormModal({ open, onClose, ftm, lots = [], lotParDefaut = nul
         // Saisi sans signe : le sens dit s'il s'ajoute au marché ou s'en retire
         montant_travaux_ht: ftm.montant_travaux_ht != null ? Math.abs(ftm.montant_travaux_ht) : '',
         sens_montant: sensMontant(ftm.montant_travaux_ht),
+        // Détail poste par poste (migration 099), vide si la fiche n'en a pas
+        postes: saisieDepuisDetail({ detail: ftm.detail, categorie: categorieDeFtm(ftm.origine), montant_ht: ftm.montant_travaux_ht }),
+        avaitDetail: !!ftm.detail,
         montant_honoraires_ht: ftm.montant_honoraires_ht ?? '',
         decision: ftm.decision ?? 'en_attente',
         date_decision: ftm.date_decision ?? '',
@@ -145,6 +154,19 @@ export function FtmFormModal({ open, onClose, ftm, lots = [], lotParDefaut = nul
   const tva = affaire?.taux_tva ?? 1.20
   const travHTNum = Number(form.montant_travaux_ht) || 0
   const honHTNum = Number(form.montant_honoraires_ht) || 0
+
+  const detaille = form.postes.length > 0
+  const categorie = categorieDeFtm(form.origine)
+  const saisieDetail = detaille ? lireSaisieDetail(form.postes, categorie) : null
+  const commencerDetail = () => set('postes', form.sens_montant === 'moins'
+    ? postesDepuisMontants(0, form.montant_travaux_ht)
+    : postesDepuisMontants(form.montant_travaux_ht, 0))
+  // Sans poste, on revient au montant global, tel que le détail le donnait
+  const changerPostes = (postes) => setForm(prev => (postes.length > 0 ? { ...prev, postes } : {
+    ...prev, postes,
+    montant_travaux_ht: saisieDetail?.totaux.net ? String(Math.abs(saisieDetail.totaux.net)) : '',
+    sens_montant: sensMontant(saisieDetail?.totaux.net),
+  }))
 
   const buildPayload = () => payloadFtm(form)
 
@@ -210,7 +232,11 @@ export function FtmFormModal({ open, onClose, ftm, lots = [], lotParDefaut = nul
         </div>
 
         {/* Scrollable body — en lecture seule, la fiche se lit sans se modifier */}
-        <fieldset disabled={lectureSeule} style={{ border: 'none', margin: 0, padding: 0, minWidth: 0, overflowY: 'auto', flex: 1 }}>
+        {/* Le défilement est sur un bloc à part : un <fieldset> défilant laissait
+            la fenêtre entière glisser, ses boutons avec, dès qu'un champ du bas
+            prenait le curseur. */}
+        <div style={{ overflowY: 'auto', flex: 1, minHeight: 0 }}>
+        <fieldset disabled={lectureSeule} style={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
           {/* Section interne */}
           <div style={{ padding: '16px 20px', backgroundColor: '#FAF7F2', borderBottom: '0.5px solid rgba(0,0,0,0.1)' }}>
             <p style={{ fontSize: 10, fontWeight: 600, color: '#9C9591', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 12 }}>
@@ -375,15 +401,22 @@ export function FtmFormModal({ open, onClose, ftm, lots = [], lotParDefaut = nul
               </div>
             </div>
 
+            {detaille && (
+              <div style={{ marginBottom: 12 }}>
+                <label style={labelStyle}>Montant des travaux HT, détaillé</label>
+                <DetailDevis postes={form.postes} onChange={changerPostes} categorieDevis={categorie}
+                  totaux={saisieDetail.totaux} onAbandonner={() => changerPostes([])} />
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 4 }}>
-              <div>
+              {!detaille && <div>
                 <label style={labelStyle}>Montant des travaux HT (€)</label>
                 {/* Le sens est choisi, pas tapé : il décide si le suivi
                     financier du lot monte ou descend */}
                 <div role="radiogroup" aria-label="Sens du montant" style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
                   {[
-                    { id: 'plus', libelle: '+ Plus-value', couleur: '#2A8A4E' },
-                    { id: 'moins', libelle: '− Moins-value', couleur: '#B8412C' },
+                    { id: 'plus', libelle: '+ Plus-value', couleur: ROUGE_PLUS },
+                    { id: 'moins', libelle: '− Moins-value', couleur: VERT_MOINS },
                   ].map(o => {
                     const actif = form.sens_montant === o.id
                     return (
@@ -411,13 +444,17 @@ export function FtmFormModal({ open, onClose, ftm, lots = [], lotParDefaut = nul
                   style={inputStyle}
                 />
                 {travHTNum !== 0 && (
-                  <p style={{ fontSize: 10, color: form.sens_montant === 'moins' ? '#B8412C' : '#2A8A4E', marginTop: 3 }}>
+                  <p style={{ fontSize: 10, fontWeight: 600, color: form.sens_montant === 'moins' ? VERT_MOINS : ROUGE_PLUS, marginTop: 3 }}>
                     {form.sens_montant === 'moins' ? '−' : '+'}{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(Math.abs(travHTNum))} HT
                     {' '}≈ {form.sens_montant === 'moins' ? '−' : '+'}{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(Math.abs(travHTNum) * tva)} TTC
                     {' '}au suivi financier du lot
                   </p>
                 )}
-              </div>
+                <button type="button" onClick={commencerDetail}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 8, padding: '5px 10px', minHeight: 0, borderRadius: 3, border: '0.5px solid #2A8A4E', background: 'transparent', color: '#2A8A4E', fontSize: 11.5, cursor: 'pointer' }}>
+                  <ListPlus size={13} /> Détailler les plus et moins-values
+                </button>
+              </div>}
               <div>
                 <label style={labelStyle}>Honoraires MOE supplémentaires HT (€)</label>
                 <input
@@ -484,6 +521,7 @@ export function FtmFormModal({ open, onClose, ftm, lots = [], lotParDefaut = nul
             </div>
           </div>
         </fieldset>
+        </div>
 
         {/* Footer */}
         <div style={{

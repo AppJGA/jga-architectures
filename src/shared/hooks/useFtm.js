@@ -1,6 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from '../../core/supabase/client'
 import { assurerLigneFinanciere, rattraperLignesManquantes } from '../../modules/chantier/ftm/ligneFinanciere'
+import { erreurSansDetail, MESSAGE_SANS_099 } from '../../modules/chantier/financier/detailDevisLogique'
+
+const messageFiche = (err) => (erreurSansDetail(err) ? MESSAGE_SANS_099 : err.message)
 
 // Une fiche de travaux modificatifs et sa ligne dans le suivi financier vont
 // ensemble : la forme de la ligne se décide dans `ftm/ligneFinanciereLogique.js`.
@@ -52,7 +55,7 @@ export function useFtm(affaireId) {
       .insert([{ ...data, affaire_id: affaireId, numero: num }])
       .select()
       .single()
-    if (insertErr) throw new Error(insertErr.message)
+    if (insertErr) throw new Error(messageFiche(insertErr))
 
     const ligneId = await assurerLigneFinanciere(ftmRow, affaireId)
     await refetch()
@@ -66,7 +69,7 @@ export function useFtm(affaireId) {
       .eq('id', id)
       .select()
       .single()
-    if (updateErr) throw new Error(updateErr.message)
+    if (updateErr) throw new Error(messageFiche(updateErr))
 
     await assurerLigneFinanciere(ftmRow, affaireId)
     await refetch()

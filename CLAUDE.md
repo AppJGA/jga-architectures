@@ -11,7 +11,7 @@ les points d'entrée ; le détail se lit dans les fichiers cités.
 ```
 npm run dev      # serveur local, port 5173
 npm run build    # doit passer avant tout commit
-npm test         # 2198 tests node --test (recherche du bandeau, plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, vie du chantier, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
+npm test         # 2221 tests node --test (recherche du bandeau, plannings, ligne d'avancement, sous-tâches, to-do list, gestion d'agence, jalons accrochés, suivi financier d'étude, exports, comptes rendus, vie du chantier, photos, plans, visite, rapport, diffusion, OPR, allègement PDF, analyseur réglementaire, import de planning, convertisseur, dossier pour Claude, échéances Notion, DPGF, module Documents, gestion de l'application, état des lieux, situations de travaux et fin de chantier, facturation, affaires de Notion)
 npx eslint src   # ~71 problèmes préexistants : comparer, ne pas viser zéro
 ```
 
@@ -225,7 +225,7 @@ plannings est gardée dans des fonctions pures (`geometrie.js`, `propagation.js`
   Toujours lire par `referencesCadastre` (repli sur les anciennes colonnes) ;
   l'enregistrement (`colonnesCadastre`) tient aussi à jour `cadastre_section`
   / `cadastre_parcelle` (première ligne) et `cadastre_superficie` (total).
-- **Base** : `supabase/migrations/`, numérotées, 98 fichiers, **passées à la
+- **Base** : `supabase/migrations/`, numérotées, 99 fichiers, **passées à la
   main** dans le SQL Editor de Supabase : un code qui dépend d'une nouvelle
   colonne doit tolérer son absence tant que la migration n'est pas faite.
   **Toute table créée depuis le 2026-10-30 doit recevoir ses droits d'API
@@ -1909,6 +1909,31 @@ onglets, dans l'adresse (`?onglet=situations|fin`) :
   — deux lignes dans la même hauteur), par qui peut modifier la fiche ;
   écriture comptée (un refus RLS ne rend pas d'erreur). Sans la 090 : 15 %,
   non modifiable.
+  **Lecture du tableau** (demande des collaborateurs, 2026-12-19 ; écran,
+  PDF et Excel) : le **fond** dit la catégorie, le **texte** le sens —
+  plus-value en rouge gras, moins-value en vert gras (`couleurSens`). Toutes
+  les teintes dans `categoriesFinancier.js`, seul endroit à changer. Lot et
+  entreprise dans la même colonne (« Lot 1 — Gros œuvre – Entreprise ») ;
+  colonne **Statut** à part, avec « n à valider / n à signer » au total
+  (`resteAFaire`). Par défaut les trois catégories tiennent dans **une
+  seule colonne** « Travaux suppl. HT » (`unique` de `lireRegroupement`,
+  même réglage que les regroupements ci-dessus) : chaque montant porte
+  « aléa » / « MOE » / « MO » (lisible en noir et blanc) et le total général
+  donne plus et moins de chaque catégorie, ce qui sert de légende ;
+  « Séparer les catégories » ramène les colonnes par catégorie. Le total de
+  chaque devis est dans Total HT : la colonne s'additionne de haut en bas.
+  **Détail d'un devis** (migration 099, `detail` jsonb de
+  `lignes_financieres` et `ftm`, `[{ intitule, montant_ht signé,
+  categorie }]`, catégorie nulle = celle du devis ; `detailDevisLogique.js`,
+  testé dans `tests/financier-detail.test.js` ; éditeur `DetailDevis.jsx`
+  commun à la fenêtre d'une ligne et à la fiche FTM) : postes saisis à la
+  main, total calculé. `montant_ht` (net) et `moins_value_ht` restent
+  écrits, donc tout ce qui lit le net est inchangé ; **un détail dont la
+  somme ne fait plus `montant_ht` est ignoré** à la lecture. Les totaux par
+  catégorie se comptent **par poste** (`plusMoinsValues`), tuile de
+  l'affaire comprise : ne jamais sommer `montant_ht` par `categorie`. Sans la
+  099, tout marche et enregistrer un détail dit de passer la migration. PDF :
+  option « détail des devis » (`detailDevis`).
 - **Situations** (`OngletSituations.jsx`) : une colonne par situation
   (`situations`, numéro unique par affaire, date facultative), **ajoutée
   une à une** — jamais de colonnes vides d'avance (demande de l'agence).
@@ -1949,8 +1974,10 @@ libre, paiement direct) : carte du lot dans Entreprises & Lots
 (`SousTraitants.jsx`, `useSousTraitants`). **Export Excel**
 (`exportFinancierExcel.js`, testé) au format du tableau de l'agence :
 groupes Identité / Financier / Sous-traitant / Travaux supplémentaires /
-Situations / DGD, une ligne par travail supplémentaire, puis la ligne des
-TTC et celle de la retenue par situation. Sans la 086, les deux nouveaux
+Situations / DGD, une ligne par travail supplémentaire (statut, catégorie,
+montant signé, total du devis ; les postes d'un devis détaillé en dessous),
+puis la ligne des TTC, celle de la retenue par situation et un récapitulatif
+par catégorie. Sans la 086, les deux nouveaux
 onglets le disent et le reste marche comme avant.
 
 **PDF du devis de chaque ligne** (migration 088, `devisLogique.js` testé
@@ -2002,7 +2029,7 @@ base). Une fiche naît du suivi financier, d'une remarque de compte rendu ou
 d'une réserve d'OPR (`creerDepuis.js`) — **dans tous les cas elle a sa ligne dans le suivi
 financier** : `ligneFinanciereLogique.js` en décide la forme (référence
 `FTM-012`, catégorie tirée de l'origine, statut tiré de la décision, montant
-signé), `ligneFinanciere.js` l'écrit et referme le lien des deux côtés
+signé, détail des postes recopié — migration 099), `ligneFinanciere.js` l'écrit et referme le lien des deux côtés
 (`ftm.ligne_financiere_id` ↔ `lignes_financieres.ftm_id`). Les fiches
 orphelines sont rattrapées au chargement du module.
 

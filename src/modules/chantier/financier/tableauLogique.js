@@ -7,15 +7,17 @@
 // le TTC général est la somme des TTC des lots.
 
 import { tauxDuLot } from './situationsLogique'
+import { CATEGORIES_FINANCIER } from './categoriesFinancier'
+import { detailLigne } from './detailDevisLogique'
+
+// Les trois catégories de travaux supplémentaires, dans l'ordre des colonnes
+export { CATEGORIES_FINANCIER }
 
 // Une ligne pèse sur les totaux si elle n'est pas refusée et si sa case n'est
 // pas décochée (migration 089, demande de l'agence : une entreprise remet
 // parfois deux devis au choix, seul celui retenu compte). Sans la colonne,
 // `comptee` est absent : la ligne compte, comme avant.
 export const ligneComptee = (ligne) => ligne.statut !== 'refuse' && ligne.comptee !== false
-
-// Les trois catégories de travaux supplémentaires, dans l'ordre des colonnes
-export const CATEGORIES_FINANCIER = ['aleas', 'adaptation_moe', 'demande_mo']
 
 // Un même devis peut porter une plus-value et une moins-value (demande de
 // l'agence, 2026-12-18 ; migration 092). `montant_ht` reste le **net** — tout
@@ -116,13 +118,35 @@ function resoudreMontants(valeurs, saisis) {
 export function plusMoinsValues(lignes) {
   const pm = Object.fromEntries(CATEGORIES_FINANCIER.map(c => [c, { plus: 0, moins: 0 }]))
   for (const l of lignes ?? []) {
-    const cat = pm[l.categorie]
-    if (!cat) continue
-    const { plus, moins } = partsLigne(l)
-    cat.plus += plus
-    cat.moins += moins
+    // Un devis détaillé (migration 099) compte poste par poste : ses postes
+    // peuvent relever de catégories différentes
+    const postes = detailLigne(l)
+    for (const part of postes.length ? postes : [l]) {
+      const cat = pm[part.categorie]
+      if (!cat) continue
+      const { plus, moins } = partsLigne(part)
+      cat.plus += plus
+      cat.moins += moins
+    }
   }
   return pm
+}
+
+const netCategorie = (pm, cat) => auCentime(pm[cat].plus + pm[cat].moins)
+
+// Ce qui reste à faire, pour la colonne Statut du total général : seules les
+// lignes comptées (un devis écarté n'attend plus rien)
+export function resteAFaire(lots) {
+  const lignes = (lots ?? []).flatMap(l => l.lignes ?? []).filter(ligneComptee)
+  return {
+    aValider: lignes.filter(l => l.statut === 'en_attente').length,
+    aSigner: lignes.filter(l => l.statut === 'devis_valide').length,
+  }
+}
+
+/** « 3 à valider », « 2 à signer » ; rien quand il ne reste rien. */
+export function libellesResteAFaire({ aValider = 0, aSigner = 0 } = {}) {
+  return [aValider ? `${aValider} à valider` : null, aSigner ? `${aSigner} à signer` : null].filter(Boolean)
 }
 
 // Une catégorie peut être regroupée en une seule colonne, le net (demande de
@@ -131,9 +155,13 @@ export function plusMoinsValues(lignes) {
 // Deux réglages de plus, sur le même modèle : `cumul` (rangée des travaux
 // supplémentaires toutes catégories, sous le total ; séparée par défaut) et
 // `pct` (colonne % ; regroupée par défaut, le % net comme avant).
+// Et `unique` (demande de l'agence, 2026-12-19) : les trois catégories dans
+// une seule colonne, par défaut — séparées, cinq cases sur six restaient
+// vides à chaque ligne. Les réglages par catégorie ne servent que séparé.
 export function lireRegroupement(brut) {
   const r = {}
   for (const c of CATEGORIES_FINANCIER) r[c] = brut?.[c] === true
+  r.unique = brut?.unique !== false
   r.cumul = brut?.cumul === true
   r.pct = brut?.pct !== false
   return r
@@ -159,6 +187,7 @@ export function pourcentsPlusMoins(pm, marcheBase) {
 
 /** Les colonnes des travaux supplémentaires, dans l'ordre : { cat, sens }, sens plus / moins / net. */
 export function colonnesTravaux(regroupees) {
+  if (regroupees?.unique) return [{ cat: 'toutes', sens: 'unique' }]
   return CATEGORIES_FINANCIER.flatMap(cat => (regroupees?.[cat]
     ? [{ cat, sens: 'net' }]
     : [{ cat, sens: 'plus' }, { cat, sens: 'moins' }]))
@@ -169,6 +198,21 @@ export function valeurCase(pm, cat, sens) {
   const p = pm?.[cat]
   if (!p) return 0
   return sens === 'net' ? p.plus + p.moins : p[sens] ?? 0
+}
+
+// Les montants à écrire dans une case : { cat, v }. Dans la colonne unique,
+// une ligne écrit chacune de ses parts sous la couleur de sa catégorie ; un
+// total n'y écrit que son net, sans catégorie (`cat` nul).
+export function montantsCase(pm, { cat, sens }, { total = false } = {}) {
+  if (sens !== 'unique') {
+    const v = valeurCase(pm, cat, sens)
+    return v ? [{ cat, v }] : []
+  }
+  if (total) {
+    const v = auCentime(cumulPlusMoins(pm).net)
+    return v ? [{ cat: null, v }] : []
+  }
+  return CATEGORIES_FINANCIER.flatMap(c => [pm?.[c]?.plus, pm?.[c]?.moins].filter(Boolean).map(v => ({ cat: c, v })))
 }
 
 // Somme de plusieurs tableaux de `plusMoinsValues` (sous-totaux → total général)
@@ -212,12 +256,11 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsD
 
     const activeLignes = allLignes.filter(ligneComptee)
 
-    const sum = (cat) =>
-      activeLignes.filter(l => l.categorie === cat).reduce((s, l) => s + Number(l.montant_ht ?? 0), 0)
+    const plus_moins = plusMoinsValues(activeLignes)
 
-    const total_aleas_ht       = sum('aleas')
-    const total_adaptation_ht  = sum('adaptation_moe')
-    const total_mo_ht          = sum('demande_mo')
+    const total_aleas_ht       = netCategorie(plus_moins, 'aleas')
+    const total_adaptation_ht  = netCategorie(plus_moins, 'adaptation_moe')
+    const total_mo_ht          = netCategorie(plus_moins, 'demande_mo')
     const total_supplements_ht = total_aleas_ht + total_adaptation_ht + total_mo_ht
     const total_lot_ht         = marche_base_ht + total_supplements_ht
     const delta_pct            = marche_base_ht > 0 ? (total_supplements_ht / marche_base_ht) * 100 : 0
@@ -246,7 +289,7 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsD
       marche_base_ht,
       marche_base_ttc: marche_base_ht * taux,
       lignes: allLignes,
-      plus_moins: plusMoinsValues(activeLignes),
+      plus_moins,
       total_aleas_ht,
       total_adaptation_ht,
       total_mo_ht,
@@ -265,19 +308,19 @@ export function buildTableau(lotsData, lignesData, ftmsData, tva, sousTraitantsD
     .map(l => ({ ...l, ...ficheDe(l) }))
     .sort((a, b) => a.ordre - b.ordre)
   const actives = lignesSansLot.filter(ligneComptee)
-  const sommeSansLot = (cat) => actives.filter(l => l.categorie === cat).reduce((s, l) => s + Number(l.montant_ht ?? 0), 0)
 
   if (lignesSansLot.length > 0) {
-    const total_aleas_ht = sommeSansLot('aleas')
-    const total_adaptation_ht = sommeSansLot('adaptation_moe')
-    const total_mo_ht = sommeSansLot('demande_mo')
+    const plus_moins = plusMoinsValues(actives)
+    const total_aleas_ht = netCategorie(plus_moins, 'aleas')
+    const total_adaptation_ht = netCategorie(plus_moins, 'adaptation_moe')
+    const total_mo_ht = netCategorie(plus_moins, 'demande_mo')
     const total_supplements_ht = total_aleas_ht + total_adaptation_ht + total_mo_ht
     lots.push({
       id: 'sans-lot', numero: null, nom: 'Sans lot attribué', ordre: 9999,
       sansLot: true, entreprise: null, taux_tva: tva, sous_traitants: [],
       marche_base_ht: 0, marche_base_ttc: 0,
       lignes: lignesSansLot,
-      plus_moins: plusMoinsValues(actives),
+      plus_moins,
       total_aleas_ht, total_adaptation_ht, total_mo_ht, total_supplements_ht,
       total_lot_ht: total_supplements_ht,
       total_lot_ttc: total_supplements_ht * tva,

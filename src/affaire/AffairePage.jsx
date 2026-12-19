@@ -30,7 +30,8 @@ import { MontantHT } from '../shared/components/MontantHT'
 import { initialesPersonne } from '../shared/initiales'
 import { referencesCadastre, texteCadastre } from './cadastreLogique'
 import { texteTelephones } from '../shared/telephones'
-import { ligneComptee } from '../modules/chantier/financier/tableauLogique'
+import { couleurSens } from '../modules/chantier/financier/categoriesFinancier'
+import { ligneComptee, plusMoinsValues } from '../modules/chantier/financier/tableauLogique'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -91,7 +92,9 @@ function useAffaireStats(affaireId) {
       const lotsTotalHt = le.data?.reduce((sum, x) => sum + (x.montant_marche_ht ?? 0), 0) ?? 0
       const activeLignes = lf.data?.filter(ligneComptee) ?? []
       const financierSupplementsHt = activeLignes.reduce((s, l) => s + (l.montant_ht ?? 0), 0)
-      const financierAleasHt = activeLignes.filter(l => l.categorie === 'aleas').reduce((s, l) => s + (l.montant_ht ?? 0), 0)
+      // Par poste : un devis détaillé peut n'être un aléa qu'en partie
+      const aleas = plusMoinsValues(activeLignes).aleas
+      const financierAleasHt = aleas.plus + aleas.moins
 
       // Les sous-tâches (migration 093) sont déjà comptées par leur tâche
       const planningRows = (pl.data ?? []).filter((t) => t.parent_id == null)
@@ -839,8 +842,8 @@ function PhaseSection({ phase, affaire, stats, affaireId, navigate, rangBase }) 
                       </p>
                       {stats.financierSupplementsHt !== 0 && (
                         <span style={{
-                          fontSize: 11, fontWeight: 500,
-                          color: stats.financierSupplementsHt >= 0 ? '#2A8A4E' : '#B8412C',
+                          fontSize: 11, fontWeight: 700,
+                          color: couleurSens(stats.financierSupplementsHt),
                         }}>
                           {stats.financierSupplementsHt > 0 ? '+' : ''}{formatEuro(stats.financierSupplementsHt)}
                         </span>

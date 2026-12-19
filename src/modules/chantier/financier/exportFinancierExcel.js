@@ -11,11 +11,40 @@
 import XLSX from 'xlsx-js-style'
 import { numeroLot } from '../../../shared/lots/numeroLot'
 import { libelleGarantie, libelleTva, libelleSituation } from './situationsLogique'
-import { ligneComptee } from './tableauLogique'
+import { ligneComptee, partsLigne, plusMoinsValues, cumulPlusMoins } from './tableauLogique'
+import { CATEGORIES, CATEGORIES_FINANCIER, STATUTS, couleurSens } from './categoriesFinancier'
+import { detailLigne } from './detailDevisLogique'
 
 const EUROS = '#,##0.00 "€"'
 const POURCENT = '0.00%'
-const STATUTS = { avenant_signe: 'Avenant signé', devis_valide: 'Devis validé', en_attente: 'En attente', refuse: 'Refusé' }
+const EUROS_SIGNES = '+#,##0.00 "€";-#,##0.00 "€";0.00 "€"'
+const rgb = (hex) => hex.replace('#', '')
+// Plus-value en rouge gras, moins-value en vert gras ; fond = catégorie
+const styleMontant = (v, cat) => ({
+  font: { bold: true, color: { rgb: rgb(couleurSens(v)) } },
+  ...(cat ? { fill: rgb(CATEGORIES[cat].fond) } : {}),
+})
+
+// Les rangées d'un devis : une seule, ou une pour le devis (son total) puis
+// une par poste. Sans détail, un devis qui ajoute et retire a ses deux parts.
+function rangeesDevis(l) {
+  const postes = detailLigne(l)
+  const net = Number(l.montant_ht ?? 0)
+  if (postes.length) {
+    return [
+      { l, objet: l.intitule ?? '', total: net },
+      ...postes.map(p => ({ objet: `   – ${p.intitule}`, montant: p.montant_ht, cat: p.categorie })),
+    ]
+  }
+  const { plus, moins } = partsLigne(l)
+  if (plus && moins) {
+    return [
+      { l, objet: l.intitule ?? '', total: net, montant: plus, cat: l.categorie },
+      { objet: '   – moins-value', montant: moins, cat: l.categorie },
+    ]
+  }
+  return [{ l, objet: l.intitule ?? '', total: net, montant: net, cat: l.categorie }]
+}
 
 const bord = { style: 'thin', color: { rgb: 'BFB8B0' } }
 const BORDURE = { top: bord, bottom: bord, left: bord, right: bord }
@@ -56,8 +85,8 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
   const colonnes = suivi?.colonnes ?? []
   const nS = colonnes.length
   // Indices des colonnes
-  const C = { num: 0, lot: 1, ent: 2, marche: 3, garantie: 4, st: 5, devis: 6, avenant: 7, montant: 8, objet: 9, comm: 10, totAv: 11, pctAv: 12, nouveau: 13 }
-  const AVANCE = 14
+  const C = { num: 0, lot: 1, ent: 2, marche: 3, garantie: 4, st: 5, devis: 6, avenant: 7, statut: 8, objet: 9, cat: 10, montant: 11, totDevis: 12, comm: 13, totAv: 14, pctAv: 15, nouveau: 16 }
+  const AVANCE = C.nouveau + 1
   const S0 = AVANCE + 1
   const CUMUL = S0 + nS
   const PCT = CUMUL + 1
@@ -115,7 +144,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
   const entetes = [
     'N° LOT', 'LOT', 'ENTREPRISE', 'MONTANT HT', 'GARANTIE FINANCIÈRE',
     'Nom · montant sous-traité · montant facturé cumulé · prestations',
-    'Devis (référence, date)', 'Avenant n°', 'Montant HT', 'Objet devis / avenant', 'Commentaires',
+    'Devis (référence, date)', 'Avenant n°', 'Statut', 'Objet devis / avenant', 'Catégorie', 'Plus ou moins-value HT', 'Total devis HT', 'Commentaires',
     'Total HT cumul avenants', '% avenants', 'Nouveau montant HT marché de travaux',
     'Avance - Montant HT',
     ...colonnes.map(s => `${libelleSituation(s)}${s.date ? ` du ${dateFr(s.date)}` : ''} - Montant HT`),
@@ -132,9 +161,11 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
     const s = suiviDe.get(lot.id)
     const lignes = (lot.lignes ?? []).filter(ligneComptee)
     const debut = r
-    const n = Math.max(1, lignes.length)
+    const rangees = lignes.flatMap(rangeesDevis)
+    const n = Math.max(1, rangees.length)
     for (let i = 0; i < n; i++) {
-      const l = lignes[i]
+      const rangee = rangees[i]
+      const l = rangee?.l
       if (i === 0) {
         ecrire(C.num, numeroLot(lot), { alignment: { horizontal: 'center' }, font: { bold: true } })
         ecrire(C.lot, lot.nom, { font: { bold: true } })
@@ -142,7 +173,7 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
         ecrire(C.marche, lot.marche_base_ht || 0, {}, EUROS)
         ecrire(C.garantie, libelleGarantie(lot.garantie, lot.retenue_pct))
         ecrire(C.st, texteSousTraitants(lot.sous_traitants))
-        ecrire(C.totAv, lot.total_supplements_ht, {}, EUROS)
+        ecrire(C.totAv, lot.total_supplements_ht, styleMontant(lot.total_supplements_ht), EUROS)
         ecrire(C.pctAv, lot.marche_base_ht > 0 ? lot.total_supplements_ht / lot.marche_base_ht : 0, {}, POURCENT)
         ecrire(C.nouveau, lot.total_lot_ht, { font: { bold: true } }, EUROS)
         ecrire(AVANCE, s?.avance_ht ?? 0, {}, EUROS)
@@ -156,9 +187,17 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
       if (l) {
         ecrire(C.devis, texteDevis(l))
         ecrire(C.avenant, l.numero_avenant ?? '')
-        ecrire(C.montant, Number(l.montant_ht ?? 0), {}, EUROS)
-        ecrire(C.objet, l.intitule ?? '')
-        ecrire(C.comm, [l.commentaire, l.statut !== 'avenant_signe' ? STATUTS[l.statut] : null].filter(Boolean).join(' · '))
+        const st = STATUTS[l.statut]
+        if (st) ecrire(C.statut, st.label, { font: { bold: true, color: { rgb: rgb(st.color) } }, fill: rgb(st.bg), alignment: { horizontal: 'center' } })
+        ecrire(C.totDevis, rangee.total, styleMontant(rangee.total), EUROS_SIGNES)
+        ecrire(C.comm, l.commentaire ?? '')
+      }
+      if (rangee) {
+        ecrire(C.objet, rangee.objet, l ? {} : { font: { color: { rgb: '5E5854' } } })
+        if (rangee.montant !== undefined && CATEGORIES[rangee.cat]) {
+          ecrire(C.cat, CATEGORIES[rangee.cat].label, { fill: rgb(CATEGORIES[rangee.cat].fond), alignment: { horizontal: 'center' } })
+          ecrire(C.montant, rangee.montant, styleMontant(rangee.montant, rangee.cat), EUROS_SIGNES)
+        }
       }
       bordures()
       r++
@@ -216,14 +255,37 @@ export function classeurSuiviFinancier({ affaire = {}, tableau, suivi }) {
   ecrire(PCT, st.pct != null ? st.pct / 100 : 0, TOTAL, POURCENT)
   ecrire(DGD, st.dgd_ht ?? '', TOTAL, EUROS)
   bordures('EAF3EC')
-  r++
+  r += 2
+
+  // Plus et moins-values par catégorie, sur tout le chantier : le récapitulatif
+  // sert de légende aux couleurs
+  {
+    // Les seuls lots du classeur, comme ses totaux
+    const pm = plusMoinsValues(lotsReels.flatMap(l => (l.lignes ?? []).filter(ligneComptee)))
+    const titre = { font: { bold: true }, fill: 'EAF3EC' }
+    ;[[C.objet, 'Travaux supplémentaires'], [C.cat, 'Catégorie'], [C.montant, 'Plus-values HT'], [C.totDevis, 'Moins-values HT']]
+      .forEach(([c, v]) => ecrire(c, v, titre))
+    r++
+    for (const cat of CATEGORIES_FINANCIER) {
+      const { plus, moins } = pm[cat]
+      ecrire(C.cat, CATEGORIES[cat].label, { fill: rgb(CATEGORIES[cat].fond), alignment: { horizontal: 'center' } })
+      ecrire(C.montant, plus, styleMontant(plus, cat), EUROS_SIGNES)
+      ecrire(C.totDevis, moins, styleMontant(moins, cat), EUROS_SIGNES)
+      r++
+    }
+    const cumul = cumulPlusMoins(pm)
+    ecrire(C.cat, 'Toutes catégories', titre)
+    ecrire(C.montant, cumul.plus, styleMontant(cumul.plus), EUROS_SIGNES)
+    ecrire(C.totDevis, cumul.moins, styleMontant(cumul.moins), EUROS_SIGNES)
+    r++
+  }
 
   ws['!ref'] = XLSX.utils.encode_range({ s: { c: 0, r: 0 }, e: { c: DERNIERE, r: r - 1 } })
   ws['!merges'] = merges
   ws['!rows'] = hauteurs
   ws['!cols'] = [
     { wch: 6 }, { wch: 26 }, { wch: 22 }, { wch: 14 }, { wch: 18 }, { wch: 30 },
-    { wch: 20 }, { wch: 9 }, { wch: 13 }, { wch: 28 }, { wch: 22 }, { wch: 14 }, { wch: 9 }, { wch: 16 },
+    { wch: 20 }, { wch: 9 }, { wch: 14 }, { wch: 34 }, { wch: 16 }, { wch: 15 }, { wch: 15 }, { wch: 22 }, { wch: 14 }, { wch: 9 }, { wch: 16 },
     { wch: 14 },
     ...colonnes.map(() => ({ wch: 14 })),
     { wch: 16 }, { wch: 11 }, { wch: 14 }, { wch: 11 }, { wch: 11 },

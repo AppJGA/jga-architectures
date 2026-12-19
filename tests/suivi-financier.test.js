@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test, describe } from 'node:test'
 
-import { buildTableau, ligneComptee, plusMoinsValues, partsLigne, montantsDepuisParts, etatMontantsInitial, saisirMontant, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins } from '../src/modules/chantier/financier/tableauLogique.js'
+import { buildTableau, ligneComptee, plusMoinsValues, partsLigne, montantsDepuisParts, etatMontantsInitial, saisirMontant, colonnesTravaux, valeurCase, lireRegroupement, cumulPlusMoins, pourcentsPlusMoins, montantsCase, resteAFaire, libellesResteAFaire } from '../src/modules/chantier/financier/tableauLogique.js'
 
 const lots = [
   { id: 'L1', numero: 1, nom: 'Gros œuvre', ordre: 0, lot_entreprises: [{ montant_marche_ht: 100000, entreprises: { raison_sociale: 'Dupont' } }] },
@@ -194,9 +194,9 @@ describe('catégorie regroupée en une colonne', () => {
     assert.equal(valeurCase(pm, 'demande_mo', 'plus'), 0)
   })
 
-  test('un réglage mal formé laisse tout séparé', () => {
-    assert.deepEqual(lireRegroupement({ aleas: true, demande_mo: 'oui', autre: true }), { aleas: true, adaptation_moe: false, demande_mo: false, cumul: false, pct: true })
-    assert.deepEqual(lireRegroupement(null), { aleas: false, adaptation_moe: false, demande_mo: false, cumul: false, pct: true })
+  test('un réglage mal formé revient au réglage de départ', () => {
+    assert.deepEqual(lireRegroupement({ aleas: true, demande_mo: 'oui', autre: true }), { aleas: true, adaptation_moe: false, demande_mo: false, unique: true, cumul: false, pct: true })
+    assert.deepEqual(lireRegroupement(null), { aleas: false, adaptation_moe: false, demande_mo: false, unique: true, cumul: false, pct: true })
   })
 
   test('le % est regroupé par défaut (net, comme avant), séparé sur demande', () => {
@@ -277,5 +277,38 @@ describe('saisie des montants : deux champs saisis, le troisième calculé', () 
     const e = etatMontantsInitial({ montant_ht: 1500, moins_value_ht: 500 })
     assert.deepEqual(e.valeurs, { plus: '2000', moins: '500', net: '1500' })
     assert.deepEqual(etatMontantsInitial({ montant_ht: -400 }).valeurs, { plus: '', moins: '400', net: '-400' })
+  })
+})
+
+describe('les trois catégories dans une seule colonne', () => {
+  const pm = { aleas: { plus: 5000, moins: -1500 }, adaptation_moe: { plus: 0, moins: 0 }, demande_mo: { plus: 200, moins: 0 } }
+  const unique = colonnesTravaux(lireRegroupement({}))
+
+  test('c’est le réglage de départ, et il se sépare', () => {
+    assert.deepEqual(unique, [{ cat: 'toutes', sens: 'unique' }])
+    assert.equal(colonnesTravaux(lireRegroupement({ unique: false })).length, 6)
+  })
+
+  test('une ligne y écrit chaque part avec sa catégorie, un total son net', () => {
+    assert.deepEqual(montantsCase(pm, unique[0]), [{ cat: 'aleas', v: 5000 }, { cat: 'aleas', v: -1500 }, { cat: 'demande_mo', v: 200 }])
+    assert.deepEqual(montantsCase(pm, unique[0], { total: true }), [{ cat: null, v: 3700 }])
+    assert.deepEqual(montantsCase(null, unique[0]), [])
+  })
+
+  test('séparées, une case vide le reste', () => {
+    assert.deepEqual(montantsCase(pm, { cat: 'aleas', sens: 'moins' }), [{ cat: 'aleas', v: -1500 }])
+    assert.deepEqual(montantsCase(pm, { cat: 'adaptation_moe', sens: 'plus' }), [])
+  })
+})
+
+describe('ce qui reste à faire', () => {
+  test('devis à valider et avenants à signer, lignes comptées seulement', () => {
+    const t = buildTableau(lots, [
+      ligne('A', { lot_id: 'L1' }), ligne('B', { lot_id: 'L2' }), ligne('C', { statut: 'devis_valide' }),
+      ligne('D', { lot_id: 'L1', comptee: false }), ligne('E', { lot_id: 'L1', statut: 'avenant_signe' }),
+    ], [], 1.2)
+    assert.deepEqual(resteAFaire(t.lots), { aValider: 2, aSigner: 1 })
+    assert.deepEqual(libellesResteAFaire(resteAFaire(t.lots)), ['2 à valider', '1 à signer'])
+    assert.deepEqual(libellesResteAFaire({ aValider: 0, aSigner: 0 }), [])
   })
 })
